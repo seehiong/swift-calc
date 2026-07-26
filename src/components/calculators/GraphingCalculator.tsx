@@ -1,6 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+// src/components/calculators/GraphingCalculator.tsx
+
+import React, { useState } from 'react';
 import { Line } from 'react-chartjs-2';
-import { evaluate } from 'mathjs';
+import { evaluate } from '../../utils/mathjs';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -27,9 +29,10 @@ ChartJS.register(
 
 interface GraphingCalculatorProps {
   calculate: (expression: string) => string;
+  isDarkMode: boolean;
 }
 
-export const GraphingCalculator: React.FC<GraphingCalculatorProps> = ({ calculate }) => {
+export const GraphingCalculator: React.FC<GraphingCalculatorProps> = ({ isDarkMode }) => {
   const [functions, setFunctions] = useState<GraphFunction[]>([
     { id: '1', expression: 'x^2', color: '#3B82F6', visible: true },
   ]);
@@ -50,7 +53,7 @@ export const GraphingCalculator: React.FC<GraphingCalculatorProps> = ({ calculat
 
     const datasets = functions
       .filter(func => func.visible)
-      .map((func, index) => {
+      .map((func) => {
         const yValues = xValues.map(x => {
           try {
             const expression = func.expression.replace(/x/g, `(${x})`);
@@ -86,6 +89,12 @@ export const GraphingCalculator: React.FC<GraphingCalculatorProps> = ({ calculat
     plugins: {
       legend: {
         position: 'top' as const,
+        labels: {
+          color: isDarkMode ? '#F8FAFC' : '#0F172A',
+          font: {
+            weight: 'bold',
+          },
+        },
       },
       tooltip: {
         mode: 'index',
@@ -99,9 +108,10 @@ export const GraphingCalculator: React.FC<GraphingCalculatorProps> = ({ calculat
         min: xMin,
         max: xMax,
         grid: {
-          color: 'rgba(0, 0, 0, 0.1)',
+          color: isDarkMode ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
         },
         ticks: {
+          color: isDarkMode ? '#94A3B8' : '#64748B',
           stepSize: (xMax - xMin) / 10,
         },
       },
@@ -111,9 +121,10 @@ export const GraphingCalculator: React.FC<GraphingCalculatorProps> = ({ calculat
         min: yMin,
         max: yMax,
         grid: {
-          color: 'rgba(0, 0, 0, 0.1)',
+          color: isDarkMode ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
         },
         ticks: {
+          color: isDarkMode ? '#94A3B8' : '#64748B',
           stepSize: (yMax - yMin) / 10,
         },
       },
@@ -162,21 +173,22 @@ export const GraphingCalculator: React.FC<GraphingCalculatorProps> = ({ calculat
   };
 
   return (
-    <div className="max-w-6xl mx-auto">
+    <div className="max-w-6xl mx-auto space-y-6">
       {/* Function Input */}
-      <div className="bg-white/80 p-4 rounded-lg mb-4 backdrop-blur-sm">
+      <div className="bg-white/80 dark:bg-slate-900/60 backdrop-blur-md p-5 rounded-2xl border border-slate-200/50 dark:border-slate-800/80 shadow-md">
+        <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200 mb-4">Functions</h3>
         <div className="flex gap-2 mb-4">
           <input
             type="text"
             value={newFunction}
             onChange={(e) => setNewFunction(e.target.value)}
             placeholder="Enter function (e.g., x^2, sin(x), 2*x + 1)"
-            className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="flex-1 px-3.5 py-2 bg-white/70 dark:bg-slate-950/60 border border-slate-300 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 transition-all duration-200"
             onKeyPress={(e) => e.key === 'Enter' && addFunction()}
           />
           <button
             onClick={addFunction}
-            className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors flex items-center gap-2"
+            className="px-4 py-2.5 bg-blue-500 hover:bg-blue-600 text-white rounded-xl transition-all duration-200 shadow-md hover:shadow-blue-500/10 font-semibold text-sm flex items-center gap-2 active:scale-98"
           >
             <Plus size={16} />
             Add
@@ -184,28 +196,30 @@ export const GraphingCalculator: React.FC<GraphingCalculatorProps> = ({ calculat
         </div>
 
         {/* Function List */}
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {functions.map((func) => (
-            <div key={func.id} className="flex items-center gap-2 p-2 bg-gray-50 rounded-lg">
+            <div key={func.id} className="flex items-center gap-2.5 p-2 bg-slate-50/50 dark:bg-slate-950/40 rounded-xl border border-slate-200/30 dark:border-slate-800/40">
               <div
-                className="w-4 h-4 rounded"
+                className="w-4 h-4 rounded-md shadow-inner flex-shrink-0"
                 style={{ backgroundColor: func.color }}
               />
               <input
                 type="text"
                 value={func.expression}
                 onChange={(e) => updateExpression(func.id, e.target.value)}
-                className="flex-1 px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="flex-1 px-2.5 py-1 bg-white/50 dark:bg-slate-900/50 border border-slate-300/60 dark:border-slate-800/60 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500 dark:focus:ring-blue-400 text-slate-800 dark:text-slate-200"
               />
               <button
                 onClick={() => toggleVisibility(func.id)}
-                className="p-1 hover:bg-gray-200 rounded"
+                className="p-2 hover:bg-slate-250/60 dark:hover:bg-slate-800/60 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 rounded-lg transition-colors"
+                title="Toggle visibility"
               >
                 {func.visible ? <Eye size={16} /> : <EyeOff size={16} />}
               </button>
               <button
                 onClick={() => removeFunction(func.id)}
-                className="p-1 hover:bg-red-100 text-red-600 rounded"
+                className="p-2 hover:bg-red-50 dark:hover:bg-red-950/20 text-rose-500 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg transition-colors"
+                title="Delete function"
               >
                 <Trash2 size={16} />
               </button>
@@ -215,55 +229,60 @@ export const GraphingCalculator: React.FC<GraphingCalculatorProps> = ({ calculat
       </div>
 
       {/* View Controls */}
-      <div className="bg-white/80 p-4 rounded-lg mb-4 backdrop-blur-sm">
+      <div className="bg-white/80 dark:bg-slate-900/60 backdrop-blur-md p-5 rounded-2xl border border-slate-200/50 dark:border-slate-800/80 shadow-md">
+        <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200 mb-4">View Window</h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">X Min</label>
+            <label htmlFor="xmin-input" className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-2 uppercase tracking-wide">X Min</label>
             <input
+              id="xmin-input"
               type="number"
               value={xMin}
               onChange={(e) => setXMin(Number(e.target.value))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3.5 py-2 bg-white/70 dark:bg-slate-950/60 border border-slate-300 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 text-slate-800 dark:text-slate-100 transition-all duration-200"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">X Max</label>
+            <label htmlFor="xmax-input" className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-2 uppercase tracking-wide">X Max</label>
             <input
+              id="xmax-input"
               type="number"
               value={xMax}
               onChange={(e) => setXMax(Number(e.target.value))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3.5 py-2 bg-white/70 dark:bg-slate-950/60 border border-slate-300 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 text-slate-800 dark:text-slate-100 transition-all duration-200"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Y Min</label>
+            <label htmlFor="ymin-input" className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-2 uppercase tracking-wide">Y Min</label>
             <input
+              id="ymin-input"
               type="number"
               value={yMin}
               onChange={(e) => setYMin(Number(e.target.value))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3.5 py-2 bg-white/70 dark:bg-slate-950/60 border border-slate-300 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 text-slate-800 dark:text-slate-100 transition-all duration-200"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Y Max</label>
+            <label htmlFor="ymax-input" className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-2 uppercase tracking-wide">Y Max</label>
             <input
+              id="ymax-input"
               type="number"
               value={yMax}
               onChange={(e) => setYMax(Number(e.target.value))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3.5 py-2 bg-white/70 dark:bg-slate-950/60 border border-slate-300 dark:border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 text-slate-800 dark:text-slate-100 transition-all duration-200"
             />
           </div>
         </div>
         <button
           onClick={resetView}
-          className="mt-4 px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors"
+          className="mt-4 px-4 py-2.5 bg-slate-500 hover:bg-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl transition-all duration-200 shadow-sm font-semibold text-sm active:scale-98"
         >
           Reset View
         </button>
       </div>
 
       {/* Graph */}
-      <div className="bg-white/80 p-4 rounded-lg backdrop-blur-sm">
+      <div className="bg-white/80 dark:bg-slate-900/60 backdrop-blur-md p-5 rounded-2xl border border-slate-200/50 dark:border-slate-800/80 shadow-md">
         <div className="h-96">
           <Line data={generateGraphData()} options={chartOptions} />
         </div>

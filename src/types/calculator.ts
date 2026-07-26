@@ -1,3 +1,5 @@
+// src/types/calculator.ts
+
 export type CalculatorMode = 'standard' | 'scientific' | 'graphing' | 'financial' | 'conversion';
 
 export interface CalculationHistory {

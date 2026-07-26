@@ -1,3 +1,5 @@
+// src/components/calculators/StandardCalculator.tsx
+
 import React, { useState } from 'react';
 import { CalculatorButton } from '../CalculatorButton';
 import { Display } from '../Display';
@@ -23,7 +25,6 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
   clearDisplay,
   clearAll,
   memoryAdd,
-  memorySubtract,
   memoryRecall,
   memoryClear,
 }) => {
@@ -40,8 +41,6 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
   };
 
   const inputOperator = (nextOperator: string) => {
-    const inputValue = parseFloat(display);
-
     if (expression === '') {
       setExpression(display + ' ' + nextOperator + ' ');
     } else {
@@ -76,9 +75,28 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
     }
   };
 
+  /**
+   * Apply the percent key the way a physical calculator does.
+   *
+   * With a pending + or -, the percentage is taken *of the base operand*, so
+   * 200 + 10 % is 200 + 20 = 220 rather than 200 + 0.1. With * or / (and with
+   * no pending operation at all) the percent is just a plain fraction, so
+   * 200 * 10 % is 20 and a bare 50 % is 0.5.
+   */
   const percentage = () => {
-    const value = parseFloat(display) / 100;
-    setDisplay(value.toString());
+    const value = parseFloat(display);
+    if (Number.isNaN(value)) return;
+
+    const pending = expression.trim().split(' ');
+    const operator = pending[pending.length - 1];
+    const base = parseFloat(pending[0]);
+
+    if ((operator === '+' || operator === '-') && Number.isFinite(base)) {
+      setDisplay(((base * value) / 100).toString());
+      return;
+    }
+
+    setDisplay((value / 100).toString());
   };
 
   const handleClear = () => {

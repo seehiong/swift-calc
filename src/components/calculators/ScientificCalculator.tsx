@@ -1,6 +1,9 @@
+// src/components/calculators/ScientificCalculator.tsx
+
 import React, { useState } from 'react';
 import { CalculatorButton } from '../CalculatorButton';
 import { Display } from '../Display';
+import { autoCloseParens, toMathJs } from '../../utils/expression';
 
 interface ScientificCalculatorProps {
   display: string;
@@ -57,6 +60,8 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
   };
 
   const inputOpenParenthesis = () => {
+    if (openParenCount >= 15) return; // Prevent excessive nesting
+
     // If there's a number in display and we're not waiting for operand, add multiplication
     if (!waitingForOperand && display !== '0' && display !== '') {
       const newExpression = expression + display + ' * (';
@@ -90,29 +95,23 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
   };
   const inputFunction = (func: string) => {
     let functionName = func;
-    let mathJsFunction = func;
 
     if (isInverse) {
       switch (func) {
         case 'sin':
           functionName = 'sin⁻¹';
-          mathJsFunction = 'asin';
           break;
         case 'cos':
           functionName = 'cos⁻¹';
-          mathJsFunction = 'acos';
           break;
         case 'tan':
           functionName = 'tan⁻¹';
-          mathJsFunction = 'atan';
           break;
         case 'log':
           functionName = '10^';
-          mathJsFunction = '10^';
           break;
         case 'ln':
           functionName = 'e^';
-          mathJsFunction = 'exp';
           break;
       }
     }
@@ -123,6 +122,18 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
 
     setWaitingForOperand(true);
     setIsInverse(false);
+  };
+
+  /**
+   * Enter scientific notation, e.g. 2 EXP 5 -> "2E5" -> 2 x 10^5.
+   *
+   * Uppercase E is the exponent token, kept distinct from the lowercase e
+   * constant as on TI and Casio hardware. One E per number, and it needs a
+   * mantissa to attach to.
+   */
+  const inputExponent = () => {
+    if (display.includes('E') || display === '' || waitingForOperand) return;
+    setDisplay(display + 'E');
   };
 
   const inputFactorial = () => {
@@ -146,44 +157,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
       fullExpression = display;
     }
 
-    console.log('Original expression:', fullExpression);
-
-    // Replace constants first, before other transformations
-    fullExpression = fullExpression
-      .replace(/π/g, 'pi')
-      .replace(/(?<![a-zA-Z])e(?![a-zA-Z])/g, 'e');
-
-    console.log('After constants:', fullExpression);
-
-    // Convert scientific functions to mathjs format
-    fullExpression = fullExpression
-      .replace(/\blog\(/g, 'log10(')  // Convert log button to log10 (base-10)
-      .replace(/\bln\(/g, 'log(')     // Convert ln button to log (natural log)
-      .replace(/cos⁻¹\(/g, 'acos(')
-      .replace(/sin⁻¹\(/g, 'asin(')
-      .replace(/tan⁻¹\(/g, 'atan(')
-      .replace(/10\^\(/g, 'pow(10, ')
-      .replace(/e\^\(/g, 'exp(')
-      .replace(/(\d+)!/g, 'factorial($1)')
-      .replace(/(\d+)!/g, 'factorial($1)');
-
-    // Handle degree mode for trig functions
-    if (angleMode === 'DEG') {
-      // For forward trig functions (sin, cos, tan) - convert input from degrees to radians
-      // These take angle inputs, so we convert degrees to radians
-      fullExpression = fullExpression.replace(/\bsin\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g, 'sin(($1) * pi / 180)');
-      fullExpression = fullExpression.replace(/\bcos\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g, 'cos(($1) * pi / 180)');
-      fullExpression = fullExpression.replace(/\btan\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g, 'tan(($1) * pi / 180)');
-
-      // For inverse trig functions (asin, acos, atan) - convert output from radians to degrees
-      // These take ratio inputs (no conversion needed) but output angles in radians, so convert to degrees
-      fullExpression = fullExpression
-        .replace(/\basin\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g, '(asin($1) * 180 / pi)')
-        .replace(/\bacos\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g, '(acos($1) * 180 / pi)')
-        .replace(/\batan\(([^()]*(?:\([^()]*\)[^()]*)*)\)/g, '(atan($1) * 180 / pi)');
-    }
-
-    console.log('After function conversion:', fullExpression);
+    fullExpression = toMathJs(autoCloseParens(fullExpression, openParenCount), angleMode);
 
     // Use the display expression for history, but calculate with the mathjs expression
     const historyExpression = displayExpression + display || display;
@@ -198,6 +172,22 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
     setDisplayExpression('');
     setOpenParenCount(0);
     setWaitingForOperand(true);
+  };
+
+  /**
+   * Percent relative to the pending operand for + and -, so 200 + 10 % is
+   * 200 + 20 = 220. For * and / (or with nothing pending) it stays a plain
+   * fraction. Mirrors the standard calculator and physical hardware.
+   */
+  const applyPercent = (value: number): string => {
+    const parts = expression.trim().split(' ');
+    const operator = parts[parts.length - 1];
+    const base = parseFloat(parts[0]);
+
+    if ((operator === '+' || operator === '-') && Number.isFinite(base)) {
+      return ((base * value) / 100).toString();
+    }
+    return (value / 100).toString();
   };
 
   const handleSpecialFunction = (func: string) => {
@@ -216,15 +206,21 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
           result = calculate(`1/(${display})`);
           break;
         case '%':
-          result = (currentValue / 100).toString();
+          result = applyPercent(currentValue);
           break;
         case 'EXP':
-          // Handle scientific notation (e.g., 1.5e10)
-          if (!display.includes('e') && !waitingForOperand) {
-            setDisplay(display + 'e');
-          }
+          inputExponent();
           return;
         case '±':
+          // While an exponent is being entered, the sign belongs to the
+          // exponent (2E-3), not the mantissa, matching hardware behaviour.
+          if (display.includes('E')) {
+            const [mantissa, exponent] = display.split('E');
+            result =
+              mantissa + 'E' + (exponent.startsWith('-') ? exponent.slice(1) : '-' + exponent);
+            setDisplay(result);
+            return;
+          }
           result = display.startsWith('-') ? display.slice(1) : '-' + display;
           break;
         case '|x|':
@@ -236,7 +232,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
 
       setDisplay(result);
       setWaitingForOperand(true);
-    } catch (error) {
+    } catch {
       setDisplay('Error');
     }
   };
@@ -265,21 +261,21 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
       <Display value={display} memory={memory} expression={fullDisplayExpression} />
 
       {/* Mode indicators */}
-      <div className="flex gap-2 mb-4 text-sm">
+      <div className="flex gap-2 mb-4 text-xs font-semibold">
         <button
           onClick={() => setAngleMode(angleMode === 'DEG' ? 'RAD' : 'DEG')}
-          className={`px-3 py-1 rounded ${angleMode === 'DEG' ? 'bg-blue-500 text-white' : 'bg-gray-200'}`}
+          className={`px-3 py-1.5 rounded-lg transition-all duration-200 hover:scale-102 active:scale-98 ${angleMode === 'DEG' ? 'bg-blue-500 text-white shadow-md shadow-blue-500/10' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300/30 dark:border-slate-700/30'}`}
         >
           {angleMode}
         </button>
         <button
           onClick={() => setIsInverse(!isInverse)}
-          className={`px-3 py-1 rounded ${isInverse ? 'bg-purple-500 text-white' : 'bg-gray-200'}`}
+          className={`px-3 py-1.5 rounded-lg transition-all duration-200 hover:scale-102 active:scale-98 ${isInverse ? 'bg-purple-500 text-white shadow-md shadow-purple-500/10' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300/30 dark:border-slate-700/30'}`}
         >
           INV
         </button>
         {openParenCount > 0 && (
-          <div className="px-3 py-1 bg-yellow-200 text-yellow-800 rounded text-xs">
+          <div className="px-3 py-1.5 bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200/50 dark:border-amber-900/50 rounded-lg text-[10px] tracking-wide uppercase font-bold flex items-center">
             {openParenCount} open paren{openParenCount > 1 ? 's' : ''}
           </div>
         )}
@@ -338,12 +334,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
         <CalculatorButton value="6" onClick={() => inputNumber('6')}>6</CalculatorButton>
         <CalculatorButton value="+" onClick={() => inputOperator('+')} variant="operator">+</CalculatorButton>
         <CalculatorButton value="±" onClick={() => handleSpecialFunction('±')} variant="operator">±</CalculatorButton>
-        <CalculatorButton value="EXP" onClick={() => {
-          // Handle scientific notation (e.g., 1.5e10)
-          if (!display.includes('e') && !waitingForOperand) {
-            setDisplay(display + 'e');
-          }
-        }} variant="function">EXP</CalculatorButton>
+        <CalculatorButton value="EXP" onClick={inputExponent} variant="function">EXP</CalculatorButton>
 
         {/* Row 6 */}
         <CalculatorButton value="1" onClick={() => inputNumber('1')}>1</CalculatorButton>

@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    // tsconfig.app.json sets noEmit for the Vite-driven app build; the library
+    // build must override it or declarations are silently never written.
+    "noEmit": false,
+    "declarationDir": "./dist/types",
+    "outDir": "./dist"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["src/**/__tests__/**", "src/setupTests.ts"]
+}

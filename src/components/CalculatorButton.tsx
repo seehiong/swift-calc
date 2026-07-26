@@ -1,3 +1,5 @@
+// src/components/CalculatorButton.tsx
+
 import React from 'react';
 
 interface CalculatorButtonProps {
@@ -17,15 +19,15 @@ export const CalculatorButton: React.FC<CalculatorButtonProps> = ({
   disabled = false,
   variant = 'default',
 }) => {
-  const baseClasses = 'h-12 rounded-lg font-medium transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed';
+  const baseClasses = 'h-12 rounded-xl font-semibold transition-all duration-200 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none text-center flex items-center justify-center select-none';
   
   const variantClasses = {
-    default: 'bg-white/80 hover:bg-white text-gray-800 border border-gray-200 hover:border-gray-300 shadow-sm hover:shadow-md',
-    operator: 'bg-blue-500 hover:bg-blue-600 text-white shadow-md hover:shadow-lg',
-    equals: 'bg-green-500 hover:bg-green-600 text-white shadow-md hover:shadow-lg',
-    clear: 'bg-red-500 hover:bg-red-600 text-white shadow-md hover:shadow-lg',
-    memory: 'bg-purple-500 hover:bg-purple-600 text-white shadow-md hover:shadow-lg',
-    function: 'bg-indigo-500 hover:bg-indigo-600 text-white shadow-md hover:shadow-lg text-sm',
+    default: 'bg-white/60 dark:bg-slate-900/40 text-slate-800 dark:text-slate-200 border border-slate-200/50 dark:border-slate-800/80 hover:bg-white dark:hover:bg-slate-800/60 shadow-sm hover:shadow-md hover:-translate-y-0.5 hover:border-slate-300 dark:hover:border-slate-700/80',
+    operator: 'bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white shadow-md hover:shadow-lg hover:-translate-y-0.5 hover:shadow-blue-500/20',
+    equals: 'bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white shadow-md hover:shadow-lg hover:-translate-y-0.5 hover:shadow-emerald-500/20',
+    clear: 'bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 text-white shadow-md hover:shadow-lg hover:-translate-y-0.5 hover:shadow-rose-500/20',
+    memory: 'bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white shadow-md hover:shadow-lg hover:-translate-y-0.5 hover:shadow-amber-500/20',
+    function: 'bg-gradient-to-r from-violet-500 to-fuchsia-600 hover:from-violet-600 hover:to-fuchsia-700 text-white shadow-md hover:shadow-lg hover:-translate-y-0.5 hover:shadow-violet-500/20 text-sm',
   };
 
   return (

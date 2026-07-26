@@ -1,5 +1,10 @@
 # SwiftCalc
 
+[![Deploy to GitHub Pages](https://github.com/seehiong/swift-calc/actions/workflows/deploy.yml/badge.svg)](https://github.com/seehiong/swift-calc/actions/workflows/deploy.yml)
+[![Live Demo](https://img.shields.github.io/badge/demo-live-emerald.svg?style=flat-square)](https://seehiong.github.io/swift-calc/)
+
+🔗 **Live Demo**: [https://seehiong.github.io/swift-calc/](https://seehiong.github.io/swift-calc/)
+
 A comprehensive, professional-grade calculator suite built with React, TypeScript, and Tailwind CSS. SwiftCalc provides multiple calculator modes including Standard, Scientific, Graphing, Financial, and Unit Conversion calculators - all in one swift, elegant interface.
 
 ![Calculator Suite](https://images.pexels.com/photos/6238297/pexels-photo-6238297.jpeg?auto=compress&cs=tinysrgb&w=1200&h=400&fit=crop)
@@ -57,11 +62,23 @@ A comprehensive, professional-grade calculator suite built with React, TypeScrip
 ### Building for Production
 
 ```bash
-# Build the application
+# Build the static website
 npm run build
 
 # Preview the production build
 npm run preview
+```
+
+### Running Unit Tests
+
+SwiftCalc uses **Vitest** for unit testing. To execute all unit tests or perform typescript safety check:
+
+```bash
+# Run all unit tests
+npm run test
+
+# Run typescript compilation typecheck
+npm run typecheck
 ```
 
 ## 📱 Usage Guide
@@ -121,7 +138,6 @@ src/
 │   │   ├── GraphingCalculator.tsx
 │   │   ├── FinancialCalculator.tsx
 │   │   └── ConversionCalculator.tsx
-│   ├── BoltBadge.tsx
 │   ├── CalculatorButton.tsx
 │   ├── Display.tsx
 │   ├── History.tsx
@@ -131,6 +147,7 @@ src/
 ├── types/
 │   └── calculator.ts
 ├── App.tsx
+├── index.ts
 └── main.tsx
 ```
 
@@ -279,6 +296,47 @@ Each calculator mode is implemented as a separate component with specialized fun
 4. Push to the branch (`git push origin feature/amazing-feature`)
 5. Open a Pull Request
 
+## 📦 Reusable Library Component (NPM)
+
+SwiftCalc can be compiled as a library and published to NPM. Once published, you can import and embed any of its calculators into other React applications (like text-forge or administrative portals).
+
+### Build Library
+To compile the library bundle with TypeScript definitions, run:
+```bash
+npm run build:lib
+```
+This generates ESM and UMD outputs in `dist/` and types in `dist/types/`.
+
+### Import & Usage
+Add the package to your React project:
+```bash
+npm install swift-calc
+```
+Then import the hook, components, and library styles:
+```tsx
+import { StandardCalculator, useCalculator } from 'swift-calc';
+import 'swift-calc/style.css'; // Import styles
+
+function App() {
+  const calculator = useCalculator();
+  
+  return (
+    <StandardCalculator
+      display={calculator.display}
+      setDisplay={calculator.setDisplay}
+      memory={calculator.memory}
+      calculate={calculator.calculate}
+      clearDisplay={calculator.clearDisplay}
+      clearAll={calculator.clearAll}
+      memoryAdd={calculator.memoryAdd}
+      memorySubtract={calculator.memorySubtract}
+      memoryRecall={calculator.memoryRecall}
+      memoryClear={calculator.memoryClear}
+    />
+  );
+}
+```
+
 ## 📄 License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
@@ -286,7 +344,6 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## 🙏 Acknowledgments
 
 - Developed by [seehiong](https://github.com/seehiong)
-- Built with [Bolt.new](https://bolt.new/) - AI-powered development platform
 - Mathematical calculations powered by [Math.js](https://mathjs.org/)
 - Charts rendered with [Chart.js](https://www.chartjs.org/)
 - Icons provided by [Lucide React](https://lucide.dev/)

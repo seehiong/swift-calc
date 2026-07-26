@@ -1,0 +1,11 @@
+{
+  // @tailwind and @apply are PostCSS directives compiled away at build time.
+  // The built-in CSS language server does not know them and reports
+  // "Unknown at rule", so defer validation to the Tailwind tooling.
+  "css.lint.unknownAtRules": "ignore",
+  "scss.lint.unknownAtRules": "ignore",
+  "less.lint.unknownAtRules": "ignore",
+  "files.associations": {
+    "*.css": "tailwindcss"
+  }
+}

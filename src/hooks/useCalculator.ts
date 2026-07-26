@@ -1,6 +1,46 @@
+// src/hooks/useCalculator.ts
+
 import { useState, useCallback } from 'react';
-import { evaluate } from 'mathjs';
+import { evaluate } from '../utils/mathjs';
 import { CalculationHistory, CalculatorMode } from '../types/calculator';
+
+/**
+ * Format an evaluation result for the display, or return 'Error' when the
+ * result is not a real, finite number.
+ *
+ * Out-of-domain input (asin(2), sqrt(-4)) evaluates to NaN because the shared
+ * mathjs instance runs with predictable: true, and division by zero gives
+ * Infinity. Physical calculators report both as an error rather than showing
+ * NaN, Infinity, or an imaginary number.
+ */
+/**
+ * Strip the group separators that formatResult adds for readability.
+ *
+ * Results are fed back into the next expression ("1,000,000 + 1"), and mathjs
+ * reads a comma as an argument separator, so it would fail to parse. Digits
+ * are only unwrapped when a comma sits between them, leaving list syntax such
+ * as [1, 2] untouched.
+ */
+const stripGroupSeparators = (expression: string): string =>
+  expression.replace(/(\d),(?=\d{3}(\D|$))/g, '$1');
+
+const formatResult = (result: unknown): string => {
+  if (typeof result === 'number') {
+    if (!Number.isFinite(result)) {
+      return 'Error';
+    }
+    if (Number.isInteger(result)) {
+      // Format integers with commas for readability
+      return result.toLocaleString('en-US');
+    }
+    // Format decimals, remove trailing zeros, then add commas
+    const formatted = result.toFixed(8).replace(/\.?0+$/, '');
+    return parseFloat(formatted).toLocaleString('en-US', { maximumFractionDigits: 8 });
+  }
+
+  // Non-numeric results (units, matrices) are shown as mathjs renders them.
+  return String(result);
+};
 
 export const useCalculator = () => {
   const [display, setDisplay] = useState('0');
@@ -24,30 +64,15 @@ export const useCalculator = () => {
   // Calculate function that automatically adds to history (for simple calculations)
   const calculate = useCallback((expression: string) => {
     try {
-      console.log('Calculating:', expression);
-      const result = evaluate(expression);
-      console.log('Result:', result);
-
-      let resultStr: string;
-      if (typeof result === 'number') {
-        if (Number.isInteger(result)) {
-          // Format integers with commas for readability
-          resultStr = result.toLocaleString();
-        } else {
-          // Format decimals, remove trailing zeros, then add commas
-          const formatted = result.toFixed(8).replace(/\.?0+$/, '');
-          const num = parseFloat(formatted);
-          resultStr = num.toLocaleString();
-        }
-      } else {
-        resultStr = result.toString();
-      }
+      const resultStr = formatResult(evaluate(stripGroupSeparators(expression)));
 
       setDisplay(resultStr);
-      setLastResult(resultStr);
+      // Keep the previous answer recallable via Ans instead of storing 'Error'.
+      if (resultStr !== 'Error') {
+        setLastResult(resultStr);
+      }
       return resultStr;
-    } catch (error) {
-      console.error('Calculation error:', error);
+    } catch {
       setDisplay('Error');
       return 'Error';
     }
@@ -56,26 +81,8 @@ export const useCalculator = () => {
   // Calculate function that doesn't add to history (for manual history control)
   const calculateOnly = useCallback((expression: string) => {
     try {
-      console.log('Calculating:', expression);
-      const result = evaluate(expression);
-      console.log('Result:', result);
-
-      let resultStr: string;
-      if (typeof result === 'number') {
-        if (Number.isInteger(result)) {
-          resultStr = result.toLocaleString();
-        } else {
-          const formatted = result.toFixed(8).replace(/\.?0+$/, '');
-          const num = parseFloat(formatted);
-          resultStr = num.toLocaleString();
-        }
-      } else {
-        resultStr = result.toString();
-      }
-
-      return resultStr;
-    } catch (error) {
-      console.error('Calculation error:', error);
+      return formatResult(evaluate(stripGroupSeparators(expression)));
+    } catch {
       return 'Error';
     }
   }, []);
