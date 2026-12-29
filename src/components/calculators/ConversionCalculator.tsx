@@ -1,7 +1,9 @@
 // src/components/calculators/ConversionCalculator.tsx
 
 import React, { useState } from 'react';
-import { ConversionCategory } from '../../types/calculator';
+import type { BigNumber } from 'mathjs';
+import type { ConversionCategory } from '../../types/calculator';
+import { bignumber, parseOperand } from '../../utils/numbers';
 
 interface ConversionCalculatorProps {
   calculate: (expression: string) => string;
@@ -84,7 +86,6 @@ export const ConversionCalculator: React.FC<ConversionCalculatorProps> = () => {
   const [selectedCategory, setSelectedCategory] = useState(conversionCategories[0]);
   const [fromUnit, setFromUnit] = useState(selectedCategory.units[0]);
   const [toUnit, setToUnit] = useState(selectedCategory.units[1]);
-  const [result, setResult] = useState('');
 
   // Store separate input values for each category to keep them isolated
   const [categoryInputs, setCategoryInputs] = useState<Record<string, string>>({
@@ -105,59 +106,49 @@ export const ConversionCalculator: React.FC<ConversionCalculatorProps> = () => {
     }));
   };
 
-  const convertTemperature = (value: number, from: string, to: string): number => {
-    // Convert to Celsius first
-    let celsius: number;
-    if (from === '°C') {
-      celsius = value;
-    } else if (from === '°F') {
-      celsius = (value - 32) * 5/9;
-    } else { // Kelvin
-      celsius = value - 273.15;
-    }
+  const convertTemperature = (value: BigNumber, from: string, to: string) => {
+    let celsius = value;
+    if (from === '°F') celsius = value.minus(32).times(5).div(9);
+    if (from === 'K') celsius = value.minus(273.15);
 
-    // Convert from Celsius to target
-    if (to === '°C') {
-      return celsius;
-    } else if (to === '°F') {
-      return celsius * 9/5 + 32;
-    } else { // Kelvin
-      return celsius + 273.15;
-    }
+    if (to === '°F') return celsius.times(9).div(5).plus(32);
+    if (to === 'K') return celsius.plus(273.15);
+    return celsius;
   };
 
-  const performConversion = () => {
-    const value = parseFloat(inputValue);
-    if (isNaN(value)) {
-      setResult('Invalid input');
-      return;
-    }
+  // Derive every display from the current input and units. Decimal arithmetic
+  // keeps the intermediate base value in range even for very large inputs.
+  const convert = (text: string) => {
+    if (parseOperand(text) === undefined) return;
+    const value = bignumber(text);
+    if (fromUnit === toUnit) return value.toString();
 
-    if (selectedCategory.name === 'Temperature') {
-      const converted = convertTemperature(value, fromUnit.symbol, toUnit.symbol);
-      setResult(converted.toFixed(4).replace(/\.?0+$/, ''));
-    } else {
-      // Standard unit conversion using base factors
-      const baseValue = value * fromUnit.factor;
-      const converted = baseValue / toUnit.factor;
-      setResult(converted.toFixed(8).replace(/\.?0+$/, ''));
+    const temperature = selectedCategory.name === 'Temperature';
+    const converted = temperature
+      ? convertTemperature(value, fromUnit.symbol, toUnit.symbol)
+      : value.times(fromUnit.factor).div(toUnit.factor);
+    const numeric = converted.toNumber();
+    if (!Number.isFinite(numeric)) return;
+
+    // Keep the usual precision for ordinary values. Use significant digits
+    // when fixed places would leave fewer than two digits of precision.
+    const places = temperature ? 4 : 8;
+    if (converted.abs().lt(10 ** (1 - places))) {
+      return converted.toSignificantDigits(places).toString();
     }
+    // Never strip trailing zeros from a formatted exponent.
+    if (Math.abs(numeric) >= 1e21) return numeric.toString();
+    return converted.toDecimalPlaces(places).toString();
   };
+
+  const result = convert(inputValue);
 
   const handleCategoryChange = (category: ConversionCategory) => {
+    if (category === selectedCategory) return;
     setSelectedCategory(category);
     setFromUnit(category.units[0]);
     setToUnit(category.units[1] || category.units[0]);
-    setResult('');
   };
-
-  React.useEffect(() => {
-    if (inputValue !== '' && fromUnit && toUnit) {
-      performConversion();
-    } else {
-      setResult('');
-    }
-  }, [inputValue, fromUnit, toUnit]);
 
   const swapUnits = () => {
     const temp = fromUnit;
@@ -231,7 +222,7 @@ export const ConversionCalculator: React.FC<ConversionCalculatorProps> = () => {
             <label className="block text-xs font-bold text-slate-655 dark:text-slate-400 mb-2 uppercase tracking-wide">To</label>
             <div className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-800 rounded-xl bg-slate-50/50 dark:bg-slate-950/60 mb-2.5 min-h-[2.75rem] flex items-center shadow-inner">
               <span className="text-xl font-mono font-extrabold text-blue-600 dark:text-blue-400">
-                {result || '0'}
+                {result ?? (inputValue ? 'Out of range' : '—')}
               </span>
             </div>
             <select
@@ -261,21 +252,15 @@ export const ConversionCalculator: React.FC<ConversionCalculatorProps> = () => {
         <div className="mt-6 border-t border-slate-200/50 dark:border-slate-800/50 pt-5">
           <h4 className="font-bold text-slate-700 dark:text-slate-300 mb-3 text-sm">Quick Conversions</h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-            {[1, 10, 100, 1000].map((quickValue) => {
-              const quickResult = selectedCategory.name === 'Temperature'
-                ? convertTemperature(quickValue, fromUnit.symbol, toUnit.symbol)
-                : (quickValue * fromUnit.factor) / toUnit.factor;
-              
-              return (
-                <button
-                  key={quickValue}
-                  onClick={() => updateInputValue(quickValue.toString())}
-                  className="p-2.5 bg-slate-100/70 dark:bg-slate-950/50 hover:bg-slate-200/70 dark:hover:bg-slate-800/70 text-slate-650 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-slate-200/40 dark:border-slate-850/40 rounded-xl transition-all duration-200 text-xs font-semibold text-center cursor-pointer"
-                >
-                  {quickValue} {fromUnit.symbol} → {quickResult.toFixed(8).replace(/\.?0+$/, '')} {toUnit.symbol}
-                </button>
-              );
-            })}
+            {[1, 10, 100, 1000].map((quickValue) => (
+              <button
+                key={quickValue}
+                onClick={() => updateInputValue(quickValue.toString())}
+                className="p-2.5 bg-slate-100/70 dark:bg-slate-950/50 hover:bg-slate-200/70 dark:hover:bg-slate-800/70 text-slate-650 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-slate-200/40 dark:border-slate-850/40 rounded-xl transition-all duration-200 text-xs font-semibold text-center cursor-pointer"
+              >
+                {quickValue} {fromUnit.symbol} → {convert(quickValue.toString())} {toUnit.symbol}
+              </button>
+            ))}
           </div>
         </div>
       </div>
