@@ -20,4 +20,24 @@ import { create, all } from 'mathjs/number';
  */
 const math = create(all, { predictable: true });
 
+// Check the angle before conversion. A tolerance around cos(x) = 0 would
+// also reject the nearest representable angles on either side of a pole.
+math.import({
+  tanDegrees(angle: number) {
+    const reduced = angle % 180;
+    if (Math.abs(reduced) === 90) return NaN;
+    // Near a pole, convert the small offset instead of rounding to pi/2.
+    if (Math.abs(reduced) > 45 && Math.abs(reduced) < 135) {
+      const offset = Math.sign(reduced) * 90 - reduced;
+      return 1 / Math.tan(offset * Math.PI / 180);
+    }
+    return Math.tan(reduced * Math.PI / 180);
+  },
+  tanRadians(angle: number) {
+    const quarterTurns = Math.round(angle / (Math.PI / 2));
+    if (Math.abs(quarterTurns % 2) === 1 && angle === quarterTurns * (Math.PI / 2)) return NaN;
+    return Math.tan(angle);
+  },
+});
+
 export const evaluate = math.evaluate.bind(math);

@@ -56,6 +56,13 @@ describe('toMathJs - factorial', () => {
 });
 
 describe('toMathJs - DEG mode forward trig', () => {
+  it.each(['90', '-90', '270', '450', '45 + 45', 'sin⁻¹(1)'])(
+    'BUG-15 rejects tangent at the exact degree pole %s',
+    angle => {
+      expect(calc(`tan(${angle})`)).toBeNaN();
+    },
+  );
+
   it('converts degree arguments to radians', () => {
     expect(calc('sin(30)')).toBeCloseTo(0.5, 10);
     expect(calc('cos(60)')).toBeCloseTo(0.5, 10);
@@ -110,6 +117,22 @@ describe('toMathJs - DEG mode inverse trig', () => {
 });
 
 describe('toMathJs - RAD mode', () => {
+  it.each(['π / 2', '-π / 2', '3 * π / 2'])('BUG-15 rejects the exact radian pole %s', angle => {
+    expect(calc(`tan(${angle})`, 'RAD')).toBeNaN();
+  });
+
+  it.each([Math.PI / 2 - Number.EPSILON, Math.PI / 2 + Number.EPSILON])(
+    'BUG-15 keeps the valid tangent adjacent to a radian pole at %s',
+    angle => {
+      expect(calc(`tan(${angle})`, 'RAD')).toBe(Math.tan(angle));
+    },
+  );
+
+  it('BUG-15 preserves very small positive and negative angles', () => {
+    expect(calc('tan(1e-20)', 'RAD')).toBe(Math.tan(1e-20));
+    expect(calc('tan(-1e-20)')).toBe(Math.tan(deg(-1e-20)));
+  });
+
   it('leaves trig arguments unconverted', () => {
     expect(calc('sin(30)', 'RAD')).toBeCloseTo(Math.sin(30), 10);
     expect(toMathJs('sin(30)', 'RAD')).toBe('sin(30)');
@@ -125,6 +148,13 @@ describe('toMathJs - RAD mode', () => {
 });
 
 describe('toMathJs - scientific notation', () => {
+  it.each(['2E', '2E-', '2E3.5', 'sin(2E)', '2E3E4'])(
+    'BUG-17 rejects the entire malformed exponent in %s',
+    expression => {
+      expect(calc(expression)).toBeNaN();
+    },
+  );
+
   it('expands an uppercase E into an explicit power of ten', () => {
     // The later 10^( -> pow(10, rule (the INV+log button) also applies here;
     // the two compose, so the emitted form uses pow.

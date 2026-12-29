@@ -45,6 +45,9 @@ export function percentageOf(value: number, expression: string): string {
   const operator = parts[parts.length - 1];
   const base = parseOperand(parts[0]);
   const relative = (operator === '+' || operator === '-') && base !== undefined;
-  const percent = bignumber(value).div(100);
-  return (relative ? percent.times(base) : percent).toNumber().toString();
+  return percentValue(value, relative ? base : 1);
+}
+
+export function percentValue(value: number, base = 1): string {
+  return bignumber(value).div(100).times(base).toNumber().toString();
 }

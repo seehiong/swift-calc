@@ -4,7 +4,13 @@ import React, { useState } from 'react';
 import { CalculatorButton } from '../CalculatorButton';
 import { Display } from '../Display';
 import { autoCloseParens, toMathJs } from '../../utils/expression';
-import { bignumber, parseOperand, percentageOf } from '../../utils/numbers';
+import { evaluate } from '../../utils/mathjs';
+import { bignumber, decimalSum, parseOperand, percentValue, stripGroupSeparators } from '../../utils/numbers';
+
+// Each open parenthesis has its own pending operators and percentage base.
+// The active operand stays in the display, including a just-closed group.
+const emptyGroup = { expression: '', label: '' };
+type EntryState = 'initial' | 'editing' | 'operator' | 'signed' | 'complete' | 'group' | 'result';
 
 interface ScientificCalculatorProps {
   display: string;
@@ -30,72 +36,53 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
   addToHistory,
 }) => {
   const operand = rawOperand ?? display;
-  const [expression, setExpression] = useState('');
-  const [displayExpression, setDisplayExpression] = useState('');
-  const [openParenCount, setOpenParenCount] = useState(0);
+  const [groups, setGroups] = useState([emptyGroup]);
+  const openParenCount = groups.length - 1;
+  const { expression, label } = groups[openParenCount];
+  const displayExpression = groups.map(group => group.label).join('(');
   const [isInverse, setIsInverse] = useState(false);
   const [angleMode, setAngleMode] = useState<'DEG' | 'RAD'>('DEG');
-  const [waitingForOperand, setWaitingForOperand] = useState(false);
+  const [entry, setEntry] = useState<EntryState>('initial');
+  const hasOperand = entry !== 'initial' && entry !== 'operator' && entry !== 'result' && display !== 'Error';
+
+  const pendingOperator = (op: string) => ({
+    expression: expression + operand + ' ' + op + ' ',
+    label: label + display + ' ' + op + ' ',
+  });
 
   const inputNumber = (num: string) => {
-    if (waitingForOperand) {
-      setDisplay(num);
-      setWaitingForOperand(false);
-    } else {
-      if (num === '.' && display.includes('.')) {
-        return; // Don't add multiple decimal points
-      }
-      if (display === '0' && num !== '.') {
-        setDisplay(num);
-      } else {
-        setDisplay(display + num);
-      }
-    }
+    if (entry === 'group') inputOperator('*');
+    const current = entry === 'editing' || entry === 'initial' ? display : '';
+    const exponent = current.indexOf('E');
+    if (num === '.' && current.slice(exponent + 1).includes('.')) return;
+    if (num === '.' && !current) setDisplay('0.');
+    else setDisplay(current === '0' && num !== '.' ? num : current + num);
+    setEntry('editing');
   };
 
   const inputOperator = (op: string) => {
-    // Add current display to both expression and display expression
-    const newExpression = expression + operand + ' ' + op + ' ';
-    const newDisplayExpression = displayExpression + display + ' ' + op + ' ';
-
-    setExpression(newExpression);
-    setDisplayExpression(newDisplayExpression);
-    setWaitingForOperand(true);
+    setGroups([...groups.slice(0, -1), pendingOperator(op)]);
+    setEntry('operator');
   };
 
   const inputOpenParenthesis = () => {
     if (openParenCount >= 15) return; // Prevent excessive nesting
 
-    // If there's a number in display and we're not waiting for operand, add multiplication
-    if (!waitingForOperand && display !== '0' && display !== '') {
-      const newExpression = expression + operand + ' * (';
-      const newDisplayExpression = displayExpression + display + ' * (';
-      setExpression(newExpression);
-      setDisplayExpression(newDisplayExpression);
-    } else {
-      // Just add the opening parenthesis
-      setExpression(prev => prev + '(');
-      setDisplayExpression(prev => prev + '(');
-    }
-
-    setOpenParenCount(openParenCount + 1);
+    const parent = hasOperand ? pendingOperator('*') : groups[openParenCount];
+    setGroups([...groups.slice(0, -1), parent, emptyGroup]);
     setDisplay('');
-    setWaitingForOperand(false);
+    setEntry('initial');
   };
 
   const inputCloseParenthesis = () => {
     if (openParenCount === 0) return; // No matching open parenthesis
 
-    // Add current display to expressions, then add closing parenthesis
-    const newExpression = expression + (waitingForOperand ? '' : operand) + ')';
-    const newDisplayExpression = displayExpression + (waitingForOperand ? '' : display) + ')';
-
-    setExpression(newExpression);
-    setDisplayExpression(newDisplayExpression);
-    setOpenParenCount(openParenCount - 1);
-    setDisplay('');
-    setWaitingForOperand(true);
+    const value = entry === 'operator' ? '' : operand;
+    setDisplay('(' + expression + value + ')');
+    setGroups(groups.slice(0, -1));
+    setEntry('group');
   };
+
   const inputFunction = (func: string) => {
     let functionName = func;
 
@@ -120,10 +107,10 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
     }
 
     // Always wrap the current display in the new function
-    const newDisplay = functionName + '(' + display + ')';
+    const newDisplay = functionName + '(' + operand + ')';
     setDisplay(newDisplay);
 
-    setWaitingForOperand(true);
+    setEntry('complete');
     setIsInverse(false);
   };
 
@@ -135,32 +122,34 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
    * mantissa to attach to.
    */
   const inputExponent = () => {
-    if (display.includes('E') || display === '' || waitingForOperand) return;
+    if (entry !== 'editing' && entry !== 'signed') return;
+    if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(display)) return;
     setDisplay(display + 'E');
+    setEntry('editing');
   };
 
   const inputFactorial = () => {
-    setDisplay(display + '!');
-    setWaitingForOperand(true);
+    // The sign key belongs to the operand. Keep a separate binary minus
+    // outside the factorial, as in 0 - 3! versus (-3)!.
+    setDisplay(/^\d+(?:\.\d+)?$/.test(operand) ? operand + '!' : '(' + operand + ')!');
+    setEntry('complete');
   };
 
   const inputConstant = (constant: string) => {
-    if (waitingForOperand || display === '0') {
-      setDisplay(constant);
-      setWaitingForOperand(false);
+    // Keep a coefficient and its constant together for postfix functions
+    // such as (2π)². A typed zero is a coefficient too.
+    if (entry === 'editing' || entry === 'signed') {
+      setDisplay(operand + constant);
     } else {
-      setDisplay(display + constant);
+      if (hasOperand) inputOperator('*');
+      setDisplay(constant);
     }
+    setEntry('complete');
   };
 
   const performCalculation = () => {
-    let fullExpression = expression + operand;
-
-    if (fullExpression.trim() === '') {
-      fullExpression = display;
-    }
-
-    fullExpression = toMathJs(autoCloseParens(fullExpression, openParenCount), angleMode);
+    const pending = groups.map(group => group.expression).join('(');
+    const fullExpression = toMathJs(autoCloseParens(pending + operand, openParenCount), angleMode);
 
     // Use the display expression for history, but calculate with the mathjs expression
     const historyExpression = displayExpression + display || display;
@@ -171,21 +160,26 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
       addToHistory(historyExpression, result);
     }
 
-    setExpression('');
-    setDisplayExpression('');
-    setOpenParenCount(0);
-    setWaitingForOperand(true);
+    setGroups([emptyGroup]);
+    setEntry('result');
   };
 
   const calculateImmediate = (input: string) => {
-    const result = calculate(input);
+    const result = calculate(toMathJs(input, angleMode));
     // When the hook owns the numeric operand, keep its unformatted result.
     if (rawOperand === undefined) setDisplay(result);
   };
 
-  const handleSpecialFunction = (func: string) => {
-    let result: string | undefined;
+  // Evaluate the current operand or percentage base without updating Ans
+  // or using a rounded display string as an intermediate value.
+  const numericValue = (input: string): number => {
+    const converted = stripGroupSeparators(toMathJs(input, angleMode));
+    const value = parseOperand(converted) ?? decimalSum(converted) ?? evaluate(converted);
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new RangeError();
+    return value;
+  };
 
+  const handleSpecialFunction = (func: string) => {
     try {
       switch (func) {
         case 'x²':
@@ -195,67 +189,57 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
           calculateImmediate(`sqrt(${operand})`);
           break;
         case '1/x': {
-          const value = parseOperand(operand);
+          const value = numericValue(operand);
           // A decimal reciprocal avoids turning 1 / 1e-9 into 999999999.9999999.
-          calculateImmediate(value === undefined || value === 0
-            ? `1/(${operand})`
-            : bignumber(1).div(value).toNumber().toString());
+          calculateImmediate(bignumber(1).div(value).toNumber().toString());
           break;
         }
         case '%': {
-          const value = parseOperand(operand);
-          if (value === undefined) return;
-          result = percentageOf(value, expression);
+          // + and - use the entire left side of this group. Multiplication,
+          // division and a standalone percent use a plain fraction.
+          const relative = expression.endsWith(' + ') || expression.endsWith(' - ');
+          const base = relative ? numericValue(expression.slice(0, -3)) : 1;
+          calculateImmediate(percentValue(numericValue(operand), base));
           break;
         }
-        case 'EXP':
-          inputExponent();
-          return;
         case '±':
           // While an exponent is being entered, the sign belongs to the
           // exponent (2E-3), not the mantissa, matching hardware behaviour.
-          if (display.includes('E')) {
+          if (entry === 'editing' && display.includes('E')) {
             const [mantissa, exponent] = display.split('E');
-            result =
-              mantissa + 'E' + (exponent.startsWith('-') ? exponent.slice(1) : '-' + exponent);
-            setDisplay(result);
+            setDisplay(mantissa + 'E' + (exponent.startsWith('-') ? exponent.slice(1) : '-' + exponent));
             return;
           }
-          result = operand.startsWith('-') ? operand.slice(1) : '-' + operand;
-          break;
+          setDisplay(operand.startsWith('-') ? operand.slice(1) : '-' + operand);
+          setEntry('signed');
+          return;
         case '|x|':
-          result = Math.abs(parseFloat(display)).toString();
+          calculateImmediate(`abs(${operand})`);
           break;
         default:
           return;
       }
-
-      if (result !== undefined) setDisplay(result);
-      setWaitingForOperand(true);
     } catch {
       setDisplay('Error');
     }
+    setEntry('complete');
   };
 
   const handleClear = () => {
     clearDisplay();
-    setExpression('');
-    setDisplayExpression('');
-    setOpenParenCount(0);
-    setWaitingForOperand(false);
+    setGroups([emptyGroup]);
+    setEntry('initial');
   };
 
   const handleAllClear = () => {
     clearAll();
-    setExpression('');
-    setDisplayExpression('');
-    setOpenParenCount(0);
-    setWaitingForOperand(false);
+    setGroups([emptyGroup]);
+    setEntry('initial');
     setIsInverse(false);
   };
 
   // Show the display expression with current input
-  const fullDisplayExpression = displayExpression + (waitingForOperand ? '' : display);
+  const fullDisplayExpression = displayExpression + (entry === 'editing' || entry === 'group' ? display : '');
   return (
     <div className="max-w-2xl mx-auto">
       <Display value={display} memory={memory} expression={fullDisplayExpression} />
@@ -317,7 +301,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
         <CalculatorButton value="DEL" onClick={() => {
           const newDisplay = display.slice(0, -1) || '0';
           setDisplay(newDisplay);
-          if (newDisplay === '0') setWaitingForOperand(false);
+          setEntry(newDisplay === '0' ? 'initial' : 'editing');
         }} variant="clear">DEL</CalculatorButton>
 
         {/* Row 4 */}
@@ -341,23 +325,19 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
         <CalculatorButton value="2" onClick={() => inputNumber('2')}>2</CalculatorButton>
         <CalculatorButton value="3" onClick={() => inputNumber('3')}>3</CalculatorButton>
         <CalculatorButton value="=" onClick={performCalculation} variant="equals" className="row-span-2">=</CalculatorButton>
-        <CalculatorButton value="Ans" onClick={recallLastResult} variant="function">Ans</CalculatorButton>
+        <CalculatorButton value="Ans" onClick={() => {
+          recallLastResult();
+          setEntry('complete');
+        }} variant="function">Ans</CalculatorButton>
         <CalculatorButton value="mod" onClick={() => inputOperator('mod')} variant="function">mod</CalculatorButton>
         <CalculatorButton value="Rand" onClick={() => {
           setDisplay(Math.random().toString());
-          setWaitingForOperand(true);
+          setEntry('complete');
         }} variant="function">Rand</CalculatorButton>
 
         {/* Row 7 */}
         <CalculatorButton value="0" onClick={() => inputNumber('0')} className="col-span-2">0</CalculatorButton>
-        <CalculatorButton value="." onClick={() => {
-          if (waitingForOperand) {
-            setDisplay('0.');
-            setWaitingForOperand(false);
-          } else if (!display.includes('.')) {
-            setDisplay(display + '.');
-          }
-        }}>.</CalculatorButton>
+        <CalculatorButton value="." onClick={() => inputNumber('.')}>.</CalculatorButton>
         <CalculatorButton value="abs" onClick={() => handleSpecialFunction('|x|')} variant="function">|x|</CalculatorButton>
       </div>
     </div>

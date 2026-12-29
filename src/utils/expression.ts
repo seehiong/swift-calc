@@ -10,7 +10,7 @@
 
 export type AngleMode = 'DEG' | 'RAD';
 
-const FORWARD_TRIG = ['sin', 'cos', 'tan'] as const;
+const FORWARD_TRIG = ['sin', 'cos'] as const;
 const INVERSE_TRIG = ['asin', 'acos', 'atan'] as const;
 
 /**
@@ -83,7 +83,16 @@ export function toMathJs(expression: string, angleMode: AngleMode = 'DEG'): stri
   // distinct from the constant e. Expand it to an explicit power of ten so
   // mathjs never has to guess which "e" was meant -- it parses 2e5 and 2E5
   // identically, so the two would otherwise collide.
-  let out = expression.replace(/(\d+(?:\.\d+)?)E(-?\d+)/g, '($1 * 10^($2))');
+  let out = expression.replace(/(\d+(?:\.\d*)?|\.\d+)E(-?\d+)(?![\d.E])/g,
+    (token, mantissa: string, exponent: string) => {
+      // Parse the literal in one step if expanding it would lose precision
+      // or underflow the scale factor (5E-324 is representable, 10^-324 isn't).
+      const expanded = Number(mantissa) * 10 ** Number(exponent);
+      return expanded === Number(token) ? `(${mantissa} * 10^(${exponent}))` : `(${token.toLowerCase()})`;
+    });
+  // A leftover EXP token must not become Math.js's Euler constant or
+  // implicit multiplication by the fractional part of an exponent.
+  if (out.includes('E')) return 'NaN';
 
   out = out.replace(/π/g, 'pi');
 
@@ -98,6 +107,8 @@ export function toMathJs(expression: string, angleMode: AngleMode = 'DEG'): stri
     // Decimals included: /(\d+)!/ turns "3.5!" into "3.factorial(5)".
     .replace(/(\d+(?:\.\d+)?)!/g, 'factorial($1)');
 
+  // Pass the original angle to the pole check. Leave atan untouched.
+  out = out.replace(/(?<![a-zA-Z])tan\(/g, angleMode === 'DEG' ? 'tanDegrees(' : 'tanRadians(');
   if (angleMode === 'DEG') {
     // Inverse first: its argument is a plain ratio and must not be treated as
     // an angle by the forward pass. Inverse trig returns an angle, so convert
