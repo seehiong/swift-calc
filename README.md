@@ -115,6 +115,12 @@ npm run typecheck
 - **Compound Interest**: Calculate growth with various compounding frequencies
 - **Investment Calculator**: Plan future value with regular contributions
 
+#### Financial calculation and display rules
+- Loan payments and investments use the annual percentage divided by 1,200 as the monthly rate. Investment contributions arrive at the end of each month. Compound interest uses the selected number of periods per year. Fractional terms are preserved.
+- At 0% the loan total equals the principal and interest is exactly zero. For other rates the total uses the unrounded payment. Multiplying the displayed monthly amount by the number of months can therefore differ from the displayed total. These estimates do not model installment-by-installment cent rounding or an adjusted final payment.
+- Each monetary amount is rounded independently for display to the nearest cent. Exact half-cent ties round away from zero, so $1.005 displays as $1.01. The breakdown omits trailing zeros. Interest and gains use the underlying amounts before display rounding.
+- Editing a field clears its previous result. Incomplete or invalid inputs leave the initial $0.00 placeholder and hide the breakdown. If a calculated amount is non-finite or exceeds the finite JavaScript number range, the result area shows **Out of range** with no breakdown.
+
 ### Unit Converter
 - **Length**: Meters, kilometers, inches, feet, miles, etc.
 - **Weight**: Kilograms, pounds, ounces, stones, etc.
