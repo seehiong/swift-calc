@@ -16,6 +16,42 @@ function press(sequence: string) {
 const display = () => screen.getByTestId('display-value').textContent;
 
 describe('Calculator precision', () => {
+  it.each([
+    ['1 ÷ 3 = × 3 = − 1 =', '0'],
+    ['1 ÷ 3 − 100 % =', '0'],
+    ['Scientific 1 ÷ 3 − 100 % =', '0'],
+    ['1 ÷ 3 × 3 = M+ C 1 ± M+ C MR', '0'],
+    ['1 ÷ 3 = M+ C MR × 3 = − 1 =', '0'],
+    ['1 ÷ 3 = M+ C MR', '0.33333333'],
+    ['1 ÷ 3 = ±', '-0.33333333'],
+    ['Scientific 1 ÷ 3 = sin', 'sin(0.33333333)'],
+    ['Scientific 1 ÷ 3 = × 3 = INV sin⁻¹ =', '90'],
+    ['Scientific ( 0.1 + 0.2 − 0.3 ) √x', '0'],
+    ['Scientific 0.1 x² − 0.01 =', '0'],
+    ['Scientific 1 EXP ± 1 + 0.2 − 0.3 =', '0'],
+    ['0.1 × 3 − 0.3 = M+ C MR', '0'],
+    ['0.3 ÷ 0.1 − 3 =', '0'],
+    ['Scientific 0.1 + 0.2 − 0.3 =', '0'],
+    ['Scientific 0.1 × 3 − 0.3 =', '0'],
+    ['Scientific 0.1 + ( 0.2 ) − 0.3 = 1/x', 'Error'],
+    ['Scientific 0.1 + 0.2 − 0.3 = 1/x', 'Error'],
+    ['Scientific 90 cos =', '0'],
+    ['Scientific 90 cos = 1/x', 'Error'],
+    ['Scientific 180 sin =', '0'],
+    ['Scientific 30 sin = − 0.5 =', '0'],
+    ['Scientific 60 cos = × 2 = INV sin⁻¹ =', '90'],
+    ['Scientific 30 sin = × 2 = INV sin⁻¹ =', '90'],
+    ['Scientific DEG π sin =', '0'],
+    ['Scientific DEG ( π ÷ 2 ) cos = 1/x', 'Error'],
+    ['Scientific 1.0000000000000002 INV sin⁻¹ =', 'Error'],
+    ['Scientific 1 EXP ± 20 = + 0 =', '1e-20'],
+    ['Scientific 5 EXP ± 324 = × 1 =', '5e-324'],
+  ])('R1 evaluates %s as %s', (sequence, expected) => {
+    render(<App />);
+    press(sequence);
+    expect(display()).toBe(expected);
+  });
+
   it('BUG-01 recalls the whole grouped result from memory', () => {
     render(<App />);
     press('999 + 1 = M+ C MR');

@@ -8,9 +8,12 @@
  * can be unit-tested directly rather than only through the UI.
  */
 
+import { evaluate } from './mathjs';
+import { evaluateDecimal } from './numbers';
+
 export type AngleMode = 'DEG' | 'RAD';
 
-const FORWARD_TRIG = ['sin', 'cos'] as const;
+const FORWARD_TRIG = ['sin', 'cos', 'tan'] as const;
 const INVERSE_TRIG = ['asin', 'acos', 'atan'] as const;
 
 /**
@@ -69,6 +72,61 @@ function transformCalls(
   return out;
 }
 
+// Recognize exact multiples in radians only. An epsilon around a pole would discard
+// legitimate inputs, including the immediately adjacent floating-point values.
+function exactDegrees(angle: number, mode: AngleMode): number | undefined {
+  if (mode === 'DEG') return angle % 360;
+  for (const step of [30, 45]) {
+    const radians = step * Math.PI / 180;
+    const count = Math.round(angle / radians);
+    if (Number.isSafeInteger(count) && angle === count * radians) {
+      return (count % (360 / step)) * step;
+    }
+  }
+}
+
+function forwardTrig(fn: string, arg: string, mode: AngleMode): string {
+  const ordinary = mode === 'RAD' ? `${fn}(${arg})` : `${fn}((${arg}) * pi / 180)`;
+  let degrees: number | undefined;
+  try {
+    degrees = exactDegrees(evaluateDecimal(arg)?.toNumber() ?? evaluate(arg), mode);
+  } catch {
+    // Let the caller's evaluator handle incomplete or symbolic arguments.
+    return ordinary;
+  }
+  if (degrees === undefined) return ordinary;
+
+  if (fn === 'tan') {
+    const reduced = degrees % 180;
+    if (Math.abs(reduced) === 90) return 'NaN';
+    if (reduced === 0) return '0';
+    if (reduced === 45 || reduced === -135) return '1';
+    if (reduced === -45 || reduced === 135) return '(-1)';
+    // Near a degree pole convert the small offset, preserving its sign.
+    if (Math.abs(reduced) > 45 && Math.abs(reduced) < 135) {
+      const offset = Math.sign(reduced) * 90 - reduced;
+      return `(1 / tan((${offset}) * pi / 180))`;
+    }
+    return `tan((${reduced}) * pi / 180)`;
+  }
+
+  // The rational values of sine and cosine at multiples of 30 degrees.
+  // Leave irrational values to the normal evaluator.
+  if (degrees % 30 === 0) {
+    const index = (degrees / 30 + (fn === 'cos' ? 3 : 0) + 12) % 12;
+    const value = [0, 0.5, undefined, 1, undefined, 0.5, 0, -0.5, undefined, -1, undefined, -0.5][index];
+    if (value !== undefined) return `(${value})`;
+  }
+  return ordinary;
+}
+
+/** Make the scope of the angle tag explicit for a compound percentage base. */
+export function tagPercentageBase(label: string, mode: AngleMode): string {
+  const singleCall = /^(sin|cos|tan)(⁻¹)?\(/.test(label)
+    && matchingParen(label, label.indexOf('(')) === label.length - 1;
+  return `${singleCall ? label : '(' + label + ')'} [${mode}]`;
+}
+
 /** Append the ')' needed to balance `openParenCount` unclosed groups. */
 export function autoCloseParens(expression: string, openParenCount: number): string {
   return openParenCount > 0 ? expression + ')'.repeat(openParenCount) : expression;
@@ -107,16 +165,11 @@ export function toMathJs(expression: string, angleMode: AngleMode = 'DEG'): stri
     // Decimals included: /(\d+)!/ turns "3.5!" into "3.factorial(5)".
     .replace(/(\d+(?:\.\d+)?)!/g, 'factorial($1)');
 
-  // Pass the original angle to the pole check. Leave atan untouched.
-  out = out.replace(/(?<![a-zA-Z])tan\(/g, angleMode === 'DEG' ? 'tanDegrees(' : 'tanRadians(');
   if (angleMode === 'DEG') {
     // Inverse first: its argument is a plain ratio and must not be treated as
     // an angle by the forward pass. Inverse trig returns an angle, so convert
     // the result radians -> degrees.
     out = transformCalls(out, INVERSE_TRIG, (fn, arg) => `(${fn}(${arg}) * 180 / pi)`);
-    // Forward trig takes an angle: convert the argument degrees -> radians.
-    out = transformCalls(out, FORWARD_TRIG, (fn, arg) => `${fn}((${arg}) * pi / 180)`);
   }
-
-  return out;
+  return transformCalls(out, FORWARD_TRIG, (fn, arg) => forwardTrig(fn, arg, angleMode));
 }

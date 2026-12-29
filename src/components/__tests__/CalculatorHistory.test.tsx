@@ -162,6 +162,14 @@ describe('BUG-22 history recall', () => {
     expect(display()).toBe('1');
   });
 
+  it('R1 keeps a repeating quotient precise after recall and cancellation', () => {
+    render(<App />);
+    press('1 ÷ 3 = C');
+    recall();
+    press('× 3 = − 1 =');
+    expect(display()).toBe('0');
+  });
+
   it('preserves Standard precision across a history recall into Scientific', () => {
     render(<App />);
     press('1 ÷ 3 = Scientific');
@@ -190,6 +198,20 @@ describe('BUG-22 history recall', () => {
 });
 
 describe('BUG-23 scientific history', () => {
+  it.each([
+    ['30 sin + 60 cos + 10 % DEG =', '1.1', '(sin(30) + cos(60)) [DEG] + 10%', 'RAD'],
+    ['30 sin + 10 % DEG =', '0.55', 'sin(30) [DEG] + 10%', 'RAD'],
+    ['DEG ( π ÷ 2 ) sin − 10 % RAD =', '0.9', 'sin((π / 2)) [RAD] - 10%', 'DEG'],
+    ['30 sin + 10 % DEG + 30 sin =', '-0.43803162', 'sin(30) [DEG] + 10% + sin(30)', 'RAD'],
+  ])('R3 preserves the percentage base and its angle in %s', (keys, result, expression, mode) => {
+    render(<App />);
+    press('Scientific ' + keys);
+    expect(display()).toBe(result);
+    expect(expressions()).toEqual([expression]);
+    expect(rows()[0]).toHaveTextContent('= ' + result);
+    expect(screen.getByText('scientific · ' + mode)).toBeInTheDocument();
+  });
+
   it.each([
     ['9 √x', '√(9)'],
     ['5 x²', '(5)²'],

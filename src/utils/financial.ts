@@ -25,9 +25,21 @@ function checked<T extends Record<string, BigNumber>>(amounts: T): T | typeof ou
 // powers separate avoids rounding a repeating rate (e.g. 10% / 12) before
 // multiplication. The difference is shared by loans and ordinary annuities.
 function growth(annualRate: BigNumber, scale: BigNumber, periods: BigNumber) {
-  const numerator = scale.plus(annualRate).pow(periods);
+  let top = scale.plus(annualRate);
+  let bottom = scale;
+  if (!periods.isInteger()) {
+    // Cancel common factors before taking roots. For example, sqrt(204.02/200)
+    // is exactly 101/100, while dividing two rounded irrational roots can
+    // move an exact half cent below the rounding boundary.
+    let a = scale;
+    let b = annualRate;
+    while (!b.isZero()) [a, b] = [b, a.mod(b)];
+    top = top.div(a);
+    bottom = bottom.div(a);
+  }
+  const numerator = top.pow(periods);
   if (numerator.isFinite()) {
-    const denominator = scale.pow(periods);
+    const denominator = bottom.pow(periods);
     const increase = numerator.minus(denominator);
     if (increase.gt(0)) return { start: denominator, end: numerator, increase };
   }

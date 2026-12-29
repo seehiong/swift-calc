@@ -66,6 +66,20 @@ describe('BUG-24 full-precision loan totals', () => {
 });
 
 describe('BUG-25 decimal monetary rounding', () => {
+  // At half a semiannual period the growth factors are exactly
+  // 1.01, 1.02, 1.05 and 1.025. The last row is just below a tie.
+  it.each([
+    ['40.50', '4.02', '$40.91', '$0.41'],
+    ['5.25', '8.08', '$5.36', '$0.11'],
+    ['2.10', '20.50', '$2.21', '$0.11'],
+    ['1000.20', '10.125', '$1,025.21', '$25.01'],
+    ['40.499999999999999999', '4.02', '$40.90', '$0.4'],
+  ])('R2 rounds fractional growth on $%s at %s%%', (amount, rate, total, interest) => {
+    const compound = openForm('compound');
+    expect(compound.calculate(amount, rate, '0.25', '2')).toBe(total);
+    expect(compound.details()).toEqual([interest]);
+  });
+
   it('displays the same $1.005 from three equivalent annual calculations', () => {
     const { calculate } = openForm('compound');
     expect([

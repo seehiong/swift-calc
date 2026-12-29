@@ -84,6 +84,13 @@ describe('useCalculator - memory and small values', () => {
 });
 
 describe('useCalculator - result formatting', () => {
+  it('R7 accepts calculate as an Array.map callback', () => {
+    const { result } = renderHook(() => useCalculator());
+    act(() => {
+      expect(['1+1', '2+2'].map(result.current.calculate)).toEqual(['2', '4']);
+    });
+  });
+
   it('groups large integers with commas', () => {
     const { result } = renderHook(() => useCalculator());
     act(() => {

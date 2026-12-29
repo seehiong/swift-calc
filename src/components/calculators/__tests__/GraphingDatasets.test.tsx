@@ -94,6 +94,10 @@ describe('BUG-31 graph variable evaluation', () => {
   it.each([
     ['x^2 - 3*x + 2', (x: number) => x ** 2 - 3 * x + 2],
     ['2x + 1', (x: number) => 2 * x + 1],
+    ['x2+1', (x: number) => x * 2 + 1],
+    ['2x3', (x: number) => 2 * x * 3],
+    ['x0.5', (x: number) => x * 0.5],
+    ['max(x2, exp(x))', (x: number) => Math.max(2 * x, Math.exp(x))],
     ['xx', (x: number) => x * x],
     ['xsin(x)', (x: number) => x * Math.sin(x)],
     ['x(x + 1)', (x: number) => x * (x + 1)],

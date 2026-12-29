@@ -3,9 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { CalculatorButton } from '../CalculatorButton';
 import { Display } from '../Display';
-import { autoCloseParens, toMathJs } from '../../utils/expression';
+import { autoCloseParens, tagPercentageBase, toMathJs } from '../../utils/expression';
 import { evaluate } from '../../utils/mathjs';
-import { bignumber, decimalSum, parseOperand, percentValue, stripGroupSeparators } from '../../utils/numbers';
+import { bignumber, evaluateDecimal, parseOperand, percentValue, stripGroupSeparators } from '../../utils/numbers';
 import type { HistoryRecorder } from '../../types/calculator';
 import { recordCalculation } from '../../utils/history';
 
@@ -204,11 +204,12 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
 
   // Evaluate the current operand or percentage base without updating Ans
   // or using a rounded display string as an intermediate value.
-  const numericValue = (input: string): number => {
+  const numericValue = (input: string) => {
     const converted = stripGroupSeparators(toMathJs(input, angleMode));
-    const value = parseOperand(converted) ?? decimalSum(converted) ?? evaluate(converted);
+    const decimal = evaluateDecimal(converted);
+    const value = decimal?.toNumber() ?? evaluate(converted);
     if (typeof value !== 'number' || !Number.isFinite(value)) throw new RangeError();
-    return value;
+    return decimal ?? bignumber(value);
   };
 
   const handleSpecialFunction = (func: string) => {
@@ -223,15 +224,25 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
         case '1/x': {
           const value = numericValue(operand);
           // A decimal reciprocal avoids turning 1 / 1e-9 into 999999999.9999999.
-          calculateImmediate(bignumber(1).div(value).toNumber().toString(), `1/(${operandLabel})`);
+          calculateImmediate(bignumber(1).div(value).toString(), `1/(${operandLabel})`);
           break;
         }
         case '%': {
           // + and - use the entire left side of this group. Multiplication,
           // division and a standalone percent use a plain fraction.
           const relative = expression.endsWith(' + ') || expression.endsWith(' - ');
-          const base = relative ? numericValue(expression.slice(0, -3)) : 1;
-          calculateImmediate(percentValue(numericValue(operand), base), operandLabel + '%');
+          const base = relative ? numericValue(expression.slice(0, -3)) : bignumber(1);
+          const percentage = percentValue(numericValue(operand), base);
+          // The percentage and its trig base must use the same angle setting,
+          // even if the user switches modes before finishing the expression.
+          if (relative && /(?:sin|cos|tan)(?:⁻¹)?\(/.test(expression)) {
+            const operator = expression.slice(-3);
+            setGroups([...groups.slice(0, -1), {
+              expression: String(base) + operator,
+              label: tagPercentageBase(label.slice(0, -3), angleMode) + operator,
+            }]);
+          }
+          calculateImmediate(percentage, operandLabel + '%');
           break;
         }
         case '±':
@@ -274,11 +285,14 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
     setIsInverse(false);
   };
 
-  // Show the display expression with current input
-  const fullDisplayExpression = displayExpression + (entry === 'editing' || entry === 'group' ? display : '');
+  // A formula can contain a long decimal operand such as 1/3. Render its
+  // original label while retaining the full expression for evaluation.
+  const formula = entry === 'group' || (entry === 'complete' && parseOperand(operand) === undefined);
+  const visible = formula ? operandLabel : display;
+  const fullDisplayExpression = displayExpression + (entry === 'editing' || entry === 'group' ? visible : '');
   return (
     <div className="max-w-2xl mx-auto">
-      <Display value={display} memory={memory} expression={fullDisplayExpression} />
+      <Display value={visible} memory={memory} expression={fullDisplayExpression} />
 
       {/* Mode indicators */}
       <div className="flex gap-2 mb-4 text-xs font-semibold">
@@ -335,7 +349,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
         <CalculatorButton value="/" onClick={() => inputOperator('/')} variant="operator">÷</CalculatorButton>
         <CalculatorButton value="*" onClick={() => inputOperator('*')} variant="operator">×</CalculatorButton>
         <CalculatorButton value="DEL" onClick={() => {
-          const newDisplay = display.slice(0, -1) || '0';
+          const newDisplay = display === 'Error' ? '0' : display.slice(0, -1) || '0';
           setSource(undefined);
           setDisplay(newDisplay);
           setEntry(newDisplay === '0' ? 'initial' : 'editing');

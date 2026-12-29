@@ -10,6 +10,7 @@ export function recordCalculation(
 ) {
   const value = parseOperand(result);
   if (record && value !== undefined) {
-    record(expression, formatResult(value), { value, angleMode });
+    const operand = result === String(value) ? undefined : result;
+    record(expression, formatResult(value), { value, operand, angleMode });
   }
 }

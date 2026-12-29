@@ -63,6 +63,13 @@ describe('toMathJs - DEG mode forward trig', () => {
     },
   );
 
+  it.each(['89.99999999999999', '90.00000000000001'])(
+    'R1 preserves nonzero cosine adjacent to 90 degrees at %s',
+    angle => {
+      expect(Math.sign(calc(`cos(${angle})`))).toBe(Number(angle) < 90 ? 1 : -1);
+    },
+  );
+
   it('converts degree arguments to radians', () => {
     expect(calc('sin(30)')).toBeCloseTo(0.5, 10);
     expect(calc('cos(60)')).toBeCloseTo(0.5, 10);

@@ -1,26 +1,48 @@
 // src/hooks/useCalculator.ts
 
 import { useState, useCallback, useRef, type SetStateAction } from 'react';
+import type { BigNumber } from 'mathjs';
 import { evaluate } from '../utils/mathjs';
-import { bignumber, decimalSum, formatResult, parseOperand, stripGroupSeparators } from '../utils/numbers';
+import { bignumber, evaluateDecimal, formatResult, parseOperand, stripGroupSeparators } from '../utils/numbers';
 import { CalculationHistory, CalculatorMode, HistoryRecorder } from '../types/calculator';
 
 // Editable text (including unfinished decimals) and evaluated numbers have
 // different lifetimes. Only format a number when presenting it to the user.
-type Entry = string | number;
-const displayText = (entry: Entry) => typeof entry === 'number' ? formatResult(entry) : entry;
+type Entry = string | number | BigNumber;
+
+// Keep the original unary signature for callbacks such as Array.map.
+interface Calculate {
+  (expression: string): string;
+  (expression: string, output?: 'display' | 'operand'): string;
+}
+
+const displayText = (entry: Entry) => typeof entry === 'string' ? entry : formatResult(Number(entry));
 
 function useEntry() {
   const [entry, setEntry] = useState<Entry>('0');
   const setText = useCallback((next: SetStateAction<string>) => {
-    setEntry(previous => typeof next === 'function' ? next(displayText(previous)) : next);
+    setEntry(previous => {
+      const text = typeof next === 'function' ? next(displayText(previous)) : next;
+      // A sign toggle on a computed decimal keeps its display formatting.
+      if (typeof previous === 'object' && text === previous.negated().toString()) {
+        return previous.negated();
+      }
+      return text;
+    });
   }, []);
   return { entry, setEntry, setText };
 }
 
 function evaluateEntry(expression: string): Entry {
   try {
-    const result = decimalSum(expression) ?? evaluate(stripGroupSeparators(expression));
+    const input = stripGroupSeparators(expression);
+    const decimal = evaluateDecimal(input);
+    if (decimal) {
+      const value = decimal.toNumber();
+      if (!Number.isFinite(value)) return 'Error';
+      return value === 0 ? 0 : decimal;
+    }
+    const result = evaluate(input);
     if (typeof result !== 'number') return String(result);
     return Number.isFinite(result) ? result : 'Error';
   } catch {
@@ -53,7 +75,8 @@ export const useCalculator = () => {
   const recallHistoryItem = useCallback((item: CalculationHistory) => {
     const value = item.value ?? parseOperand(item.result);
     if (value === undefined || !Number.isFinite(value)) return;
-    setEntry(value);
+    setEntry(item.operand && parseOperand(item.operand) === value
+      ? bignumber(stripGroupSeparators(item.operand)) : value);
     // Two clicks on the same number must both reset local input state.
     setRecallVersion(previous => previous + 1);
   }, [setEntry]);
@@ -62,11 +85,11 @@ export const useCalculator = () => {
     if (next === mode) return;
     // Only numeric operands are portable. Never reinterpret another
     // calculator's pending functions, angle units or incomplete expressions.
-    setEntry(previous => typeof previous === 'number' ? previous : parseOperand(previous) ?? '0');
+    setEntry(previous => typeof previous === 'string' ? parseOperand(previous) ?? '0' : previous);
     setMode(next);
   }, [mode, setEntry]);
 
-  const calculate = useCallback((expression: string, output: 'display' | 'operand' = 'display') => {
+  const calculate = useCallback<Calculate>((expression: string, output: 'display' | 'operand' = 'display') => {
     const result = evaluateEntry(expression);
     setEntry(result);
     if (result !== 'Error') setAnswer(result);
@@ -87,11 +110,13 @@ export const useCalculator = () => {
   }, [setEntry]);
 
   const updateMemory = useCallback((direction: 1 | -1) => {
-    const value = typeof entry === 'number' ? entry : parseOperand(entry);
+    const value = typeof entry === 'string' ? parseOperand(entry) : entry;
     if (value === undefined) return;
     setMemory(previous => {
-      const next = previous.plus(direction * value);
-      return Number.isFinite(next.toNumber()) ? next : previous;
+      const next = direction === 1 ? previous.plus(value) : previous.minus(value);
+      const numeric = next.toNumber();
+      if (!Number.isFinite(numeric)) return previous;
+      return numeric === 0 ? bignumber(0) : next;
     });
   }, [entry]);
 
@@ -99,7 +124,7 @@ export const useCalculator = () => {
   const memorySubtract = useCallback(() => updateMemory(-1), [updateMemory]);
 
   const memoryRecall = useCallback(() => {
-    setEntry(memory.toString());
+    setEntry(memory.eq(memory.toNumber()) ? memory.toString() : memory);
   }, [memory, setEntry]);
 
   const memoryClear = useCallback(() => {

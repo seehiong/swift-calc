@@ -1,6 +1,39 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import App from '../../../App';
+import { useState } from 'react';
+import { evaluate } from 'mathjs/number';
+import { ScientificCalculator } from '../ScientificCalculator';
+
+function ConsumerCalculator() {
+  const [display, setDisplay] = useState('0');
+  const clear = () => setDisplay('0');
+  return <ScientificCalculator
+    display={display} setDisplay={setDisplay} memory={0}
+    clearAll={clear} clearDisplay={clear} recallLastResult={clear} addToHistory={() => {}}
+    calculate={expression => {
+      const value = evaluate(expression);
+      const result = Number.isFinite(value) ? String(value) : 'Error';
+      setDisplay(result);
+      return result;
+    }}
+  />;
+}
+
+it.each([
+  ['4 5 tan =', 1],
+  ['DEG 1 tan =', Math.tan(1)],
+  ['9 0 tan =', 'Error'],
+  ['DEG ( π ÷ 2 ) tan =', 'Error'],
+])('R4 supports a plain Math.js callback for %s', (sequence, expected) => {
+  render(<ConsumerCalculator />);
+  for (const key of sequence.split(' ')) {
+    fireEvent.click(screen.getByText(key, { selector: 'button' }));
+  }
+  const value = screen.getByTestId('display-value').textContent;
+  if (typeof expected === 'number') expect(Number(value)).toBeCloseTo(expected, 12);
+  else expect(value).toBe(expected);
+});
 
 // Use the app's real hook, including its unrounded operand and Ans state.
 function run(sequence: string) {
@@ -15,6 +48,15 @@ function run(sequence: string) {
 }
 
 describe('Scientific expression entry', () => {
+  it.each([
+    ['1 ÷ 0 = DEL 2 + 2 =', '4'],
+    ['90 tan = DEL . 5 =', '0.5'],
+    ['7 = 4 ± √x DEL Ans', '7'],
+    ['2 + 4 ± √x DEL 3 =', '5'],
+  ])('R8 recovers after %s', (keys, expected) => {
+    expect(run(keys)).toBe(expected);
+  });
+
   it.each([
     ['07', '30 sin x²', '0.25'],
     ['07', 'DEG 30 sin x²', '0.97620649'],
