@@ -5,6 +5,7 @@
 // keeps out-of-domain input real: asin(2) and sqrt(-4) are NaN, matching the
 // predictable setting below rather than returning a complex number.
 import { create, all } from 'mathjs/number';
+import type { MathNode } from 'mathjs';
 
 /**
  * Shared mathjs instance for the whole app.
@@ -41,3 +42,28 @@ math.import({
 });
 
 export const evaluate = math.evaluate.bind(math);
+
+/** Compile once per graph series. Each sample supplies its own numeric x. */
+export function compileGraphExpression(expression: string) {
+  const tree = math.parse(expression);
+  // The graph also accepts x(...), xx and xsin(...). Math.js reads these
+  // as a call or a single identifier. Never split a known Math.js name.
+  const products = new Map<string, string>();
+  tree.traverse((node, path) => {
+    if (!math.isSymbolNode(node) || (node.name === 'x' && path !== 'fn')) return;
+    let name = node.name;
+    let factors = '';
+    while (name.startsWith('x') && !(name in math)) {
+      factors += '(x)';
+      name = name.slice(1);
+    }
+    if (factors && (!name || name in math)) products.set(node.name, factors + name);
+  });
+  if (!products.size) return tree.compile();
+
+  // Let the parser handle implicit multiplication and precedence again,
+  // so x(x+1)^2 means x times the square of (x+1).
+  return math.compile(tree.toString({
+    handler: (node: MathNode) => math.isSymbolNode(node) ? products.get(node.name) : undefined,
+  }));
+}

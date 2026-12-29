@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Line } from 'react-chartjs-2';
-import { evaluate } from '../../utils/mathjs';
+import { compileGraphExpression } from '../../utils/mathjs';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -32,6 +32,25 @@ interface GraphingCalculatorProps {
   isDarkMode: boolean;
 }
 
+function sampleFunction(expression: string, xValues: number[]): (number | null)[] {
+  let compiled;
+  try {
+    compiled = compileGraphExpression(expression);
+  } catch {
+    // Incomplete expressions are normal while the user is typing.
+    return xValues.map(() => null);
+  }
+
+  return xValues.map(x => {
+    try {
+      const result = compiled.evaluate({ x });
+      return typeof result === 'number' && Number.isFinite(result) ? result : null;
+    } catch {
+      return null;
+    }
+  });
+}
+
 export const GraphingCalculator: React.FC<GraphingCalculatorProps> = ({ isDarkMode }) => {
   const [functions, setFunctions] = useState<GraphFunction[]>([
     { id: '1', expression: 'x^2', color: '#3B82F6', visible: true },
@@ -54,15 +73,7 @@ export const GraphingCalculator: React.FC<GraphingCalculatorProps> = ({ isDarkMo
     const datasets = functions
       .filter(func => func.visible)
       .map((func) => {
-        const yValues = xValues.map(x => {
-          try {
-            const expression = func.expression.replace(/x/g, `(${x})`);
-            const result = evaluate(expression);
-            return typeof result === 'number' && isFinite(result) ? result : null;
-          } catch {
-            return null;
-          }
-        });
+        const yValues = sampleFunction(func.expression, xValues);
 
         return {
           label: `y = ${func.expression}`,
