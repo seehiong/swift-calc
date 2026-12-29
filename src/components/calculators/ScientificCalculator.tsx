@@ -1,11 +1,13 @@
 // src/components/calculators/ScientificCalculator.tsx
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CalculatorButton } from '../CalculatorButton';
 import { Display } from '../Display';
 import { autoCloseParens, toMathJs } from '../../utils/expression';
 import { evaluate } from '../../utils/mathjs';
 import { bignumber, decimalSum, parseOperand, percentValue, stripGroupSeparators } from '../../utils/numbers';
+import type { HistoryRecorder } from '../../types/calculator';
+import { recordCalculation } from '../../utils/history';
 
 // Each open parenthesis has its own pending operators and percentage base.
 // The active operand stays in the display, including a just-closed group.
@@ -17,11 +19,12 @@ interface ScientificCalculatorProps {
   operand?: string;
   setDisplay: (value: string) => void;
   memory: number;
-  calculate: (expression: string) => string;
+  calculate: (expression: string, output?: 'display' | 'operand') => string;
   clearDisplay: () => void;
   clearAll: () => void;
   recallLastResult: () => void;
-  addToHistory: (expression: string, result: string) => void;
+  addToHistory: HistoryRecorder;
+  recallVersion?: number;
 }
 
 export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
@@ -34,6 +37,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
   clearAll,
   recallLastResult,
   addToHistory,
+  recallVersion,
 }) => {
   const operand = rawOperand ?? display;
   const [groups, setGroups] = useState([emptyGroup]);
@@ -42,12 +46,25 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
   const displayExpression = groups.map(group => group.label).join('(');
   const [isInverse, setIsInverse] = useState(false);
   const [angleMode, setAngleMode] = useState<'DEG' | 'RAD'>('DEG');
-  const [entry, setEntry] = useState<EntryState>('initial');
+  const [entry, setEntry] = useState<EntryState>(display === '0' ? 'initial' : 'result');
+  // An immediate key replaces the operand with a number. Retain the source
+  // separately so a later operator, group or function can include it.
+  const [source, setSource] = useState<string>();
+  const operandLabel = source ?? display;
+  const standalone = openParenCount === 0 && !expression;
   const hasOperand = entry !== 'initial' && entry !== 'operator' && entry !== 'result' && display !== 'Error';
+
+  useEffect(() => {
+    if (!recallVersion) return;
+    setGroups([emptyGroup]);
+    setSource(undefined);
+    setEntry('result');
+    setIsInverse(false);
+  }, [recallVersion]);
 
   const pendingOperator = (op: string) => ({
     expression: expression + operand + ' ' + op + ' ',
-    label: label + display + ' ' + op + ' ',
+    label: label + operandLabel + ' ' + op + ' ',
   });
 
   const inputNumber = (num: string) => {
@@ -55,6 +72,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
     const current = entry === 'editing' || entry === 'initial' ? display : '';
     const exponent = current.indexOf('E');
     if (num === '.' && current.slice(exponent + 1).includes('.')) return;
+    setSource(undefined);
     if (num === '.' && !current) setDisplay('0.');
     else setDisplay(current === '0' && num !== '.' ? num : current + num);
     setEntry('editing');
@@ -62,6 +80,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
 
   const inputOperator = (op: string) => {
     setGroups([...groups.slice(0, -1), pendingOperator(op)]);
+    setSource(undefined);
     setEntry('operator');
   };
 
@@ -70,6 +89,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
 
     const parent = hasOperand ? pendingOperator('*') : groups[openParenCount];
     setGroups([...groups.slice(0, -1), parent, emptyGroup]);
+    setSource(undefined);
     setDisplay('');
     setEntry('initial');
   };
@@ -79,6 +99,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
 
     const value = entry === 'operator' ? '' : operand;
     setDisplay('(' + expression + value + ')');
+    setSource('(' + label + (entry === 'operator' ? '' : operandLabel) + ')');
     setGroups(groups.slice(0, -1));
     setEntry('group');
   };
@@ -109,6 +130,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
     // Always wrap the current display in the new function
     const newDisplay = functionName + '(' + operand + ')';
     setDisplay(newDisplay);
+    setSource(functionName + '(' + operandLabel + ')');
 
     setEntry('complete');
     setIsInverse(false);
@@ -125,13 +147,16 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
     if (entry !== 'editing' && entry !== 'signed') return;
     if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(display)) return;
     setDisplay(display + 'E');
+    setSource(undefined);
     setEntry('editing');
   };
 
   const inputFactorial = () => {
     // The sign key belongs to the operand. Keep a separate binary minus
     // outside the factorial, as in 0 - 3! versus (-3)!.
-    setDisplay(/^\d+(?:\.\d+)?$/.test(operand) ? operand + '!' : '(' + operand + ')!');
+    const factorial = (value: string) => /^\d+(?:\.\d+)?$/.test(value) ? value + '!' : '(' + value + ')!';
+    setDisplay(factorial(operand));
+    setSource(factorial(operandLabel));
     setEntry('complete');
   };
 
@@ -140,32 +165,39 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
     // such as (2π)². A typed zero is a coefficient too.
     if (entry === 'editing' || entry === 'signed') {
       setDisplay(operand + constant);
+      setSource(operandLabel + constant);
     } else {
       if (hasOperand) inputOperator('*');
       setDisplay(constant);
+      setSource(undefined);
     }
     setEntry('complete');
   };
 
   const performCalculation = () => {
+    if (standalone && entry === 'result') return;
     const pending = groups.map(group => group.expression).join('(');
     const fullExpression = toMathJs(autoCloseParens(pending + operand, openParenCount), angleMode);
 
-    // Use the display expression for history, but calculate with the mathjs expression
-    const historyExpression = displayExpression + display || display;
-    const result = calculate(fullExpression);
-
-    // Update history with user-friendly expression
-    if (result !== 'Error') {
-      addToHistory(historyExpression, result);
+    const result = calculate(fullExpression, rawOperand === undefined ? 'display' : 'operand');
+    // Bare numbers can still set Ans. They do not represent a new operation.
+    if (!standalone || parseOperand(operand) === undefined || operand.includes('E')) {
+      const historyExpression = autoCloseParens(displayExpression + operandLabel, openParenCount);
+      recordCalculation(addToHistory, historyExpression, result, angleMode);
     }
 
     setGroups([emptyGroup]);
+    setSource(undefined);
     setEntry('result');
   };
 
-  const calculateImmediate = (input: string) => {
-    const result = calculate(toMathJs(input, angleMode));
+  const calculateImmediate = (input: string, original: string) => {
+    const result = calculate(toMathJs(input, angleMode), rawOperand === undefined ? 'display' : 'operand');
+    if (standalone) recordCalculation(addToHistory, original, result, angleMode);
+    // This operand is now fixed, even if the user switches angles before '='.
+    const evaluatedTrig = /(?:sin|cos|tan)(?:⁻¹)?\(/.test(operand);
+    const evaluatedLabel = evaluatedTrig ? `${original} [${angleMode}]` : original;
+    setSource(result === 'Error' ? undefined : evaluatedLabel);
     // When the hook owns the numeric operand, keep its unformatted result.
     if (rawOperand === undefined) setDisplay(result);
   };
@@ -183,15 +215,15 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
     try {
       switch (func) {
         case 'x²':
-          calculateImmediate(`(${operand})^2`);
+          calculateImmediate(`(${operand})^2`, entry === 'group' ? operandLabel + '²' : `(${operandLabel})²`);
           break;
         case '√':
-          calculateImmediate(`sqrt(${operand})`);
+          calculateImmediate(`sqrt(${operand})`, `√(${operandLabel})`);
           break;
         case '1/x': {
           const value = numericValue(operand);
           // A decimal reciprocal avoids turning 1 / 1e-9 into 999999999.9999999.
-          calculateImmediate(bignumber(1).div(value).toNumber().toString());
+          calculateImmediate(bignumber(1).div(value).toNumber().toString(), `1/(${operandLabel})`);
           break;
         }
         case '%': {
@@ -199,7 +231,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
           // division and a standalone percent use a plain fraction.
           const relative = expression.endsWith(' + ') || expression.endsWith(' - ');
           const base = relative ? numericValue(expression.slice(0, -3)) : 1;
-          calculateImmediate(percentValue(numericValue(operand), base));
+          calculateImmediate(percentValue(numericValue(operand), base), operandLabel + '%');
           break;
         }
         case '±':
@@ -211,15 +243,17 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
             return;
           }
           setDisplay(operand.startsWith('-') ? operand.slice(1) : '-' + operand);
+          setSource(operandLabel.startsWith('-') ? operandLabel.slice(1) : '-' + operandLabel);
           setEntry('signed');
           return;
         case '|x|':
-          calculateImmediate(`abs(${operand})`);
+          calculateImmediate(`abs(${operand})`, `|${operandLabel}|`);
           break;
         default:
           return;
       }
     } catch {
+      setSource(undefined);
       setDisplay('Error');
     }
     setEntry('complete');
@@ -227,12 +261,14 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
 
   const handleClear = () => {
     clearDisplay();
+    setSource(undefined);
     setGroups([emptyGroup]);
     setEntry('initial');
   };
 
   const handleAllClear = () => {
     clearAll();
+    setSource(undefined);
     setGroups([emptyGroup]);
     setEntry('initial');
     setIsInverse(false);
@@ -300,6 +336,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
         <CalculatorButton value="*" onClick={() => inputOperator('*')} variant="operator">×</CalculatorButton>
         <CalculatorButton value="DEL" onClick={() => {
           const newDisplay = display.slice(0, -1) || '0';
+          setSource(undefined);
           setDisplay(newDisplay);
           setEntry(newDisplay === '0' ? 'initial' : 'editing');
         }} variant="clear">DEL</CalculatorButton>
@@ -327,11 +364,13 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
         <CalculatorButton value="=" onClick={performCalculation} variant="equals" className="row-span-2">=</CalculatorButton>
         <CalculatorButton value="Ans" onClick={() => {
           recallLastResult();
+          setSource(undefined);
           setEntry('complete');
         }} variant="function">Ans</CalculatorButton>
         <CalculatorButton value="mod" onClick={() => inputOperator('mod')} variant="function">mod</CalculatorButton>
         <CalculatorButton value="Rand" onClick={() => {
           setDisplay(Math.random().toString());
+          setSource(undefined);
           setEntry('complete');
         }} variant="function">Rand</CalculatorButton>
 

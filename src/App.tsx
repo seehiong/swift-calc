@@ -9,7 +9,6 @@ import { ScientificCalculator } from './components/calculators/ScientificCalcula
 import { FinancialCalculator } from './components/calculators/FinancialCalculator';
 import { ConversionCalculator } from './components/calculators/ConversionCalculator';
 import { History } from './components/History';
-import { CalculationHistory } from './types/calculator';
 
 // Chart.js is ~200 kB and only the graphing mode needs it, so it is split out
 // of the initial bundle and fetched when that tab is first opened.
@@ -27,7 +26,7 @@ function App() {
     memory,
     history,
     mode,
-    setMode,
+    changeMode,
     isDarkMode,
     calculate,
     clearDisplay,
@@ -40,11 +39,9 @@ function App() {
     clearHistory,
     recallLastResult,
     addToHistory,
+    recallHistoryItem,
+    recallVersion,
   } = calculator;
-
-  const handleHistoryItemSelect = (item: CalculationHistory) => {
-    setDisplay(item.result);
-  };
 
   return (
     <div className={isDarkMode ? 'dark' : ''}>
@@ -90,13 +87,15 @@ function App() {
           </header>
 
           {/* Mode Selector */}
-          <ModeSelector currentMode={mode} onModeChange={setMode} />
+          <ModeSelector currentMode={mode} onModeChange={changeMode} />
 
           <div className="grid lg:grid-cols-4 gap-8">
             {/* Calculator */}
             <div className="lg:col-span-3 transition-all duration-300">
               {mode === 'standard' && (
                 <StandardCalculator
+                  addToHistory={addToHistory}
+                  recallVersion={recallVersion}
                   display={display}
                   operand={calculator.operand}
                   setDisplay={setDisplay}
@@ -113,6 +112,7 @@ function App() {
 
               {mode === 'scientific' && (
                 <ScientificCalculator
+                  recallVersion={recallVersion}
                   display={display}
                   operand={calculator.operand}
                   setDisplay={setDisplay}
@@ -151,7 +151,7 @@ function App() {
               <History
                 history={history}
                 onClearHistory={clearHistory}
-                onSelectHistoryItem={handleHistoryItemSelect}
+                onSelectHistoryItem={recallHistoryItem}
               />
             </div>
           </div>

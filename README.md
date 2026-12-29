@@ -96,6 +96,13 @@ npm run typecheck
 - Constants (π, e)
 - Factorial and inverse functions
 
+### Switching modes and using history
+- Standard and Scientific share the 50 most recent calculations in the current session. A standalone operation such as `√x` is recorded immediately. A pending chain is recorded once at `=`. Errors, bare numbers, recall and repeated presses of `=` add no entries. Entering the same calculation again creates a new entry.
+- Scientific entries show the angle setting at evaluation. An angle tag within an expression identifies a trigonometric operand that was evaluated earlier.
+- Switching modes keeps a valid number on the display and drops pending operators and groups. An unevaluated formula, an incomplete number or an error resets to zero. Selecting the active mode leaves input alone. Scientific opens in DEG.
+- Clicking a history entry loads its result into the shared calculator display. This clears pending input and INV while preserving the active angle setting, memory and Ans.
+- After switching or recalling, a digit or decimal point starts a new number. An operator continues with the stored numeric value, including any precision beyond the displayed digits.
+
 ### Graphing Calculator
 - Plot multiple functions simultaneously
 - Customizable viewing window (X/Y min/max)
@@ -323,6 +330,9 @@ function App() {
   return (
     <StandardCalculator
       display={calculator.display}
+      operand={calculator.operand}
+      addToHistory={calculator.addToHistory}
+      recallVersion={calculator.recallVersion}
       setDisplay={calculator.setDisplay}
       memory={calculator.memory}
       calculate={calculator.calculate}
@@ -336,6 +346,8 @@ function App() {
   );
 }
 ```
+
+For a mode selector and history panel, use `calculator.changeMode(mode)` and `calculator.recallHistoryItem(item)`. Pass `recallVersion` to both arithmetic calculators so selecting the same value again also resets pending input.
 
 ## 📄 License
 

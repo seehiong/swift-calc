@@ -1,9 +1,9 @@
 // src/hooks/useCalculator.ts
 
-import { useState, useCallback, type SetStateAction } from 'react';
+import { useState, useCallback, useRef, type SetStateAction } from 'react';
 import { evaluate } from '../utils/mathjs';
 import { bignumber, decimalSum, formatResult, parseOperand, stripGroupSeparators } from '../utils/numbers';
-import { CalculationHistory, CalculatorMode } from '../types/calculator';
+import { CalculationHistory, CalculatorMode, HistoryRecorder } from '../types/calculator';
 
 // Editable text (including unfinished decimals) and evaluated numbers have
 // different lifetimes. Only format a number when presenting it to the user.
@@ -33,19 +33,38 @@ export const useCalculator = () => {
   const { entry: answer, setEntry: setAnswer, setText: setLastResult } = useEntry();
   const [memory, setMemory] = useState(() => bignumber(0));
   const [history, setHistory] = useState<CalculationHistory[]>([]);
+  const nextHistoryId = useRef(0);
+  const [recallVersion, setRecallVersion] = useState(0);
   const [mode, setMode] = useState<CalculatorMode>('standard');
   const [isDarkMode, setIsDarkMode] = useState(false);
 
-  const addToHistory = useCallback((expression: string, result: string) => {
+  const addToHistory = useCallback<HistoryRecorder>((expression, result, details) => {
     const newEntry: CalculationHistory = {
-      id: Date.now().toString(),
+      id: String(++nextHistoryId.current),
       expression,
       result,
+      ...details,
       timestamp: new Date(),
       mode,
     };
     setHistory(prev => [newEntry, ...prev.slice(0, 49)]); // Keep last 50 entries
   }, [mode]);
+
+  const recallHistoryItem = useCallback((item: CalculationHistory) => {
+    const value = item.value ?? parseOperand(item.result);
+    if (value === undefined || !Number.isFinite(value)) return;
+    setEntry(value);
+    // Two clicks on the same number must both reset local input state.
+    setRecallVersion(previous => previous + 1);
+  }, [setEntry]);
+
+  const changeMode = useCallback((next: CalculatorMode) => {
+    if (next === mode) return;
+    // Only numeric operands are portable. Never reinterpret another
+    // calculator's pending functions, angle units or incomplete expressions.
+    setEntry(previous => typeof previous === 'number' ? previous : parseOperand(previous) ?? '0');
+    setMode(next);
+  }, [mode, setEntry]);
 
   const calculate = useCallback((expression: string, output: 'display' | 'operand' = 'display') => {
     const result = evaluateEntry(expression);
@@ -107,6 +126,7 @@ export const useCalculator = () => {
     history,
     mode,
     setMode,
+    changeMode,
     isDarkMode,
     lastResult: displayText(answer),
     setLastResult,
@@ -120,6 +140,8 @@ export const useCalculator = () => {
     memoryClear,
     toggleDarkMode,
     addToHistory,
+    recallHistoryItem,
+    recallVersion,
     clearHistory,
     recallLastResult,
   };

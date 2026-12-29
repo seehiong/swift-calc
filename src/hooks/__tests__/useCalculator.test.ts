@@ -4,6 +4,37 @@ import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useCalculator } from '../useCalculator';
 
+describe('useCalculator - calculation history', () => {
+  it('BUG-19 keeps the 50 newest records with distinct identifiers', () => {
+    const { result } = renderHook(() => useCalculator());
+    act(() => {
+      for (let i = 0; i < 51; i++) result.current.addToHistory(i + ' + 1', String(i + 1));
+    });
+    const history = result.current.history;
+    expect(history).toHaveLength(50);
+    expect(history[0].result).toBe('51');
+    expect(history[49].result).toBe('2');
+    expect(new Set(history.map(item => item.id)).size).toBe(50);
+  });
+
+  it('BUG-19 does not record evaluations without a completed user calculation', () => {
+    const { result } = renderHook(() => useCalculator());
+    act(() => {
+      result.current.calculateOnly('2 + 3');
+      result.current.calculate('2 + 3', 'operand');
+    });
+    expect(result.current.history).toHaveLength(0);
+  });
+
+  it('BUG-22 recalls a legacy record with only a grouped result string', () => {
+    const { result } = renderHook(() => useCalculator());
+    act(() => { result.current.addToHistory('999 + 1.25', '1,000.25'); });
+    act(() => { result.current.recallHistoryItem(result.current.history[0]); });
+    expect(result.current.operand).toBe('1000.25');
+    expect(result.current.display).toBe('1,000.25');
+  });
+});
+
 describe('useCalculator - memory and small values', () => {
   it('BUG-01 subtracts an entire negative grouped decimal', () => {
     const { result } = renderHook(() => useCalculator());
