@@ -4,9 +4,11 @@ import React, { useState } from 'react';
 import { CalculatorButton } from '../CalculatorButton';
 import { Display } from '../Display';
 import { autoCloseParens, toMathJs } from '../../utils/expression';
+import { bignumber, parseOperand, percentageOf } from '../../utils/numbers';
 
 interface ScientificCalculatorProps {
   display: string;
+  operand?: string;
   setDisplay: (value: string) => void;
   memory: number;
   calculate: (expression: string) => string;
@@ -18,6 +20,7 @@ interface ScientificCalculatorProps {
 
 export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
   display,
+  operand: rawOperand,
   setDisplay,
   memory,
   calculate,
@@ -26,6 +29,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
   recallLastResult,
   addToHistory,
 }) => {
+  const operand = rawOperand ?? display;
   const [expression, setExpression] = useState('');
   const [displayExpression, setDisplayExpression] = useState('');
   const [openParenCount, setOpenParenCount] = useState(0);
@@ -51,7 +55,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
 
   const inputOperator = (op: string) => {
     // Add current display to both expression and display expression
-    const newExpression = expression + display + ' ' + op + ' ';
+    const newExpression = expression + operand + ' ' + op + ' ';
     const newDisplayExpression = displayExpression + display + ' ' + op + ' ';
 
     setExpression(newExpression);
@@ -64,7 +68,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
 
     // If there's a number in display and we're not waiting for operand, add multiplication
     if (!waitingForOperand && display !== '0' && display !== '') {
-      const newExpression = expression + display + ' * (';
+      const newExpression = expression + operand + ' * (';
       const newDisplayExpression = displayExpression + display + ' * (';
       setExpression(newExpression);
       setDisplayExpression(newDisplayExpression);
@@ -83,9 +87,8 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
     if (openParenCount === 0) return; // No matching open parenthesis
 
     // Add current display to expressions, then add closing parenthesis
-    const currentValue = waitingForOperand ? '' : display;
-    const newExpression = expression + currentValue + ')';
-    const newDisplayExpression = displayExpression + currentValue + ')';
+    const newExpression = expression + (waitingForOperand ? '' : operand) + ')';
+    const newDisplayExpression = displayExpression + (waitingForOperand ? '' : display) + ')';
 
     setExpression(newExpression);
     setDisplayExpression(newDisplayExpression);
@@ -151,7 +154,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
   };
 
   const performCalculation = () => {
-    let fullExpression = expression + display;
+    let fullExpression = expression + operand;
 
     if (fullExpression.trim() === '') {
       fullExpression = display;
@@ -174,40 +177,37 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
     setWaitingForOperand(true);
   };
 
-  /**
-   * Percent relative to the pending operand for + and -, so 200 + 10 % is
-   * 200 + 20 = 220. For * and / (or with nothing pending) it stays a plain
-   * fraction. Mirrors the standard calculator and physical hardware.
-   */
-  const applyPercent = (value: number): string => {
-    const parts = expression.trim().split(' ');
-    const operator = parts[parts.length - 1];
-    const base = parseFloat(parts[0]);
-
-    if ((operator === '+' || operator === '-') && Number.isFinite(base)) {
-      return ((base * value) / 100).toString();
-    }
-    return (value / 100).toString();
+  const calculateImmediate = (input: string) => {
+    const result = calculate(input);
+    // When the hook owns the numeric operand, keep its unformatted result.
+    if (rawOperand === undefined) setDisplay(result);
   };
 
   const handleSpecialFunction = (func: string) => {
-    const currentValue = parseFloat(display);
-    let result: string;
+    let result: string | undefined;
 
     try {
       switch (func) {
         case 'x²':
-          result = calculate(`(${display})^2`);
+          calculateImmediate(`(${operand})^2`);
           break;
         case '√':
-          result = calculate(`sqrt(${display})`);
+          calculateImmediate(`sqrt(${operand})`);
           break;
-        case '1/x':
-          result = calculate(`1/(${display})`);
+        case '1/x': {
+          const value = parseOperand(operand);
+          // A decimal reciprocal avoids turning 1 / 1e-9 into 999999999.9999999.
+          calculateImmediate(value === undefined || value === 0
+            ? `1/(${operand})`
+            : bignumber(1).div(value).toNumber().toString());
           break;
-        case '%':
-          result = applyPercent(currentValue);
+        }
+        case '%': {
+          const value = parseOperand(operand);
+          if (value === undefined) return;
+          result = percentageOf(value, expression);
           break;
+        }
         case 'EXP':
           inputExponent();
           return;
@@ -221,16 +221,16 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
             setDisplay(result);
             return;
           }
-          result = display.startsWith('-') ? display.slice(1) : '-' + display;
+          result = operand.startsWith('-') ? operand.slice(1) : '-' + operand;
           break;
         case '|x|':
-          result = Math.abs(currentValue).toString();
+          result = Math.abs(parseFloat(display)).toString();
           break;
         default:
           return;
       }
 
-      setDisplay(result);
+      if (result !== undefined) setDisplay(result);
       setWaitingForOperand(true);
     } catch {
       setDisplay('Error');

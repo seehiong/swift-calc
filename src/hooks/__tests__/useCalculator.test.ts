@@ -4,6 +4,54 @@ import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useCalculator } from '../useCalculator';
 
+describe('useCalculator - memory and small values', () => {
+  it('BUG-01 subtracts an entire negative grouped decimal', () => {
+    const { result } = renderHook(() => useCalculator());
+    act(() => { result.current.setDisplay('-1,234,567.25'); });
+    act(() => { result.current.memorySubtract(); });
+    expect(result.current.memory).toBe(1234567.25);
+  });
+
+  it.each(['Error', 'Infinity', '12abc', '1,23'])('BUG-03 ignores invalid memory operand %s', value => {
+    const { result } = renderHook(() => useCalculator());
+    act(() => { result.current.setDisplay('7'); });
+    act(() => { result.current.memoryAdd(); });
+    act(() => { result.current.setDisplay(value); });
+    act(() => { result.current.memorySubtract(); });
+    expect(result.current.memory).toBe(7);
+  });
+
+  it('BUG-03 keeps the previous finite balance if adding would overflow', () => {
+    const { result } = renderHook(() => useCalculator());
+    act(() => { result.current.setDisplay('1e308'); });
+    act(() => { result.current.memoryAdd(); });
+    act(() => { result.current.memoryAdd(); });
+    expect(result.current.memory).toBe(1e308);
+  });
+
+  it('BUG-04 keeps a decimal difference smaller than the display precision', () => {
+    const { result } = renderHook(() => useCalculator());
+    expect(Number(result.current.calculateOnly('0.30000000000000004-0.3'))).toBe(4e-17);
+  });
+
+  it.each(['-1e-12', '1e-30', '1.23456789e-8'])('BUG-05 preserves small result %s', value => {
+    const { result } = renderHook(() => useCalculator());
+    expect(Number(result.current.calculateOnly(value))).toBe(Number(value));
+  });
+
+  it('BUG-06 preserves a genuine tiny balance through addition and subtraction', () => {
+    const { result } = renderHook(() => useCalculator());
+    act(() => { result.current.setDisplay('1e-20'); });
+    act(() => { result.current.memoryAdd(); });
+    act(() => { result.current.setDisplay('1'); });
+    act(() => { result.current.memoryAdd(); });
+    act(() => { result.current.memorySubtract(); });
+    expect(result.current.memory).toBe(1e-20);
+    act(() => { result.current.memoryClear(); });
+    expect(result.current.memory).toBe(0);
+  });
+});
+
 describe('useCalculator - result formatting', () => {
   it('groups large integers with commas', () => {
     const { result } = renderHook(() => useCalculator());

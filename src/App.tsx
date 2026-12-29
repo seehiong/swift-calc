@@ -98,6 +98,7 @@ function App() {
               {mode === 'standard' && (
                 <StandardCalculator
                   display={display}
+                  operand={calculator.operand}
                   setDisplay={setDisplay}
                   memory={memory}
                   calculate={calculate}
@@ -113,6 +114,7 @@ function App() {
               {mode === 'scientific' && (
                 <ScientificCalculator
                   display={display}
+                  operand={calculator.operand}
                   setDisplay={setDisplay}
                   memory={memory}
                   calculate={calculate}

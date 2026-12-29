@@ -3,12 +3,14 @@
 import React, { useState } from 'react';
 import { CalculatorButton } from '../CalculatorButton';
 import { Display } from '../Display';
+import { formatResult, parseOperand, percentageOf } from '../../utils/numbers';
 
 interface StandardCalculatorProps {
   display: string;
+  operand?: string;
   setDisplay: (value: string) => void;
   memory: number;
-  calculate: (expression: string) => string;
+  calculate: (expression: string, output?: 'display' | 'operand') => string;
   clearDisplay: () => void;
   clearAll: () => void;
   memoryAdd: () => void;
@@ -19,6 +21,7 @@ interface StandardCalculatorProps {
 
 export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
   display,
+  operand: rawOperand,
   setDisplay,
   memory,
   calculate,
@@ -28,7 +31,8 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
   memoryRecall,
   memoryClear,
 }) => {
-  const [expression, setExpression] = useState('');
+  const operand = rawOperand ?? display;
+  const [pending, setPending] = useState<{ expression: string; label: string }>();
   const [waitingForOperand, setWaitingForOperand] = useState(false);
 
   const inputNumber = (num: string) => {
@@ -41,21 +45,20 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
   };
 
   const inputOperator = (nextOperator: string) => {
-    if (expression === '') {
-      setExpression(display + ' ' + nextOperator + ' ');
-    } else {
-      const result = calculate(expression + display);
-      setExpression(result + ' ' + nextOperator + ' ');
-    }
-
+    const left = pending ? calculate(pending.expression + operand, 'operand') : operand;
+    const value = parseOperand(left);
+    const label = pending ? (value === undefined ? left : formatResult(value)) : display;
+    const suffix = ' ' + nextOperator + ' ';
+    setPending({ expression: left + suffix, label: label + suffix });
     setWaitingForOperand(true);
   };
 
   const performCalculation = () => {
-    if (expression !== '') {
-      const result = calculate(expression + display);
-      setDisplay(result);
-      setExpression('');
+    if (pending) {
+      const result = calculate(pending.expression + operand);
+      // Standalone consumers may supply a pure calculate callback.
+      if (rawOperand === undefined) setDisplay(result);
+      setPending(undefined);
       setWaitingForOperand(true);
     }
   };
@@ -71,7 +74,7 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
 
   const toggleSign = () => {
     if (display !== '0') {
-      setDisplay(display.startsWith('-') ? display.slice(1) : '-' + display);
+      setDisplay(operand.startsWith('-') ? operand.slice(1) : '-' + operand);
     }
   };
 
@@ -84,36 +87,25 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
    * 200 * 10 % is 20 and a bare 50 % is 0.5.
    */
   const percentage = () => {
-    const value = parseFloat(display);
-    if (Number.isNaN(value)) return;
-
-    const pending = expression.trim().split(' ');
-    const operator = pending[pending.length - 1];
-    const base = parseFloat(pending[0]);
-
-    if ((operator === '+' || operator === '-') && Number.isFinite(base)) {
-      setDisplay(((base * value) / 100).toString());
-      return;
-    }
-
-    setDisplay((value / 100).toString());
+    const value = parseOperand(operand);
+    if (value !== undefined) setDisplay(percentageOf(value, pending?.expression ?? ''));
   };
 
   const handleClear = () => {
     clearDisplay();
-    setExpression('');
+    setPending(undefined);
     setWaitingForOperand(false);
   };
 
   const handleAllClear = () => {
     clearAll();
-    setExpression('');
+    setPending(undefined);
     setWaitingForOperand(false);
   };
 
   return (
     <div className="max-w-md mx-auto">
-      <Display value={display} memory={memory} expression={expression} />
+      <Display value={display} memory={memory} expression={pending?.label} />
       
       <div className="grid grid-cols-4 gap-3">
         {/* Row 1 */}
