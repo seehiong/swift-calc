@@ -95,9 +95,19 @@ npm run typecheck
 - Power and root operations
 - Constants (π, e)
 - Factorial and inverse functions
+- Arithmetic with decimal operands uses up to 633 significant digits internally. General functions still use JavaScript numbers. The calculator recognizes exact trigonometric values such as `cos(90°) = 0` and `sin(30°) = 0.5` without rounding nearby inputs to those angles.
+
+### Switching modes and using history
+- Standard and Scientific share the 50 most recent calculations in the current session. A standalone operation such as `√x` is recorded immediately. A pending chain is recorded once at `=`. Errors, ordinary number entry, recall and repeated presses of `=` add no entries. Evaluating a completed `EXP` expression does create an entry. Entering the same calculation again creates a new entry.
+- Scientific entries show the angle setting at evaluation. An angle tag within an expression identifies a trigonometric operand that was evaluated earlier.
+- In Scientific mode, pressing `%` after an addition or subtraction fixes the percentage and its base in the current angle mode. For example, entering `sin(30) + 10%` in DEG and switching to RAD before `=` gives `0.55`. History marks the base with `[DEG]`. Further trig functions use the angle mode selected when they are evaluated.
+- Switching modes keeps a valid number on the display and drops pending operators and groups. An unevaluated formula, an incomplete number or an error resets to zero. Selecting the active mode leaves input alone. Scientific opens in DEG.
+- Clicking a history entry loads its result into the shared calculator display. This clears pending input and INV while preserving the active angle setting, memory and Ans.
+- After switching or recalling, a digit or decimal point starts a new number. An operator continues with the stored numeric value, including any precision beyond the displayed digits.
 
 ### Graphing Calculator
 - Plot multiple functions simultaneously
+- The graph accepts implicit multiplication, including `2x`, `x2` and `x0.5`. Use `x^2` for the square of x.
 - Customizable viewing window (X/Y min/max)
 - Function visibility toggle
 - Color-coded function lines
@@ -107,6 +117,12 @@ npm run typecheck
 - **Loan Calculator**: Calculate monthly payments, total interest
 - **Compound Interest**: Calculate growth with various compounding frequencies
 - **Investment Calculator**: Plan future value with regular contributions
+
+#### Financial calculation and display rules
+- Loan payments and investments use the annual percentage divided by 1,200 as the monthly rate. Investment contributions arrive at the end of each month. Compound interest uses the selected number of periods per year. Fractional terms are preserved. For example, $40.50 at 4.02% compounded semi-annually over 0.25 years grows by a factor of 1.01 to $40.905, displayed as $40.91.
+- At 0% the loan total equals the principal and interest is exactly zero. For other rates the total uses the unrounded payment. Multiplying the displayed monthly amount by the number of months can therefore differ from the displayed total. These estimates do not model installment-by-installment cent rounding or an adjusted final payment.
+- Each monetary amount is rounded independently for display to the nearest cent. Exact half-cent ties round away from zero, so $1.005 displays as $1.01. The breakdown omits trailing zeros. Interest and gains use the underlying amounts before display rounding.
+- Editing a field clears its previous result. Incomplete or invalid inputs leave the initial $0.00 placeholder and hide the breakdown. If a calculated amount is non-finite or exceeds the finite JavaScript number range, the result area shows **Out of range** with no breakdown.
 
 ### Unit Converter
 - **Length**: Meters, kilometers, inches, feet, miles, etc.
@@ -223,7 +239,7 @@ src/
 ### **Mode Toggles**
 | Button | Test | Expected Result |
 |--------|------|-----------------|
-| **DEG/RAD** | `π` → `sin` → `=` | DEG: `0`, RAD: `0` |
+| **DEG/RAD** | `π` → `sin` → `=` | DEG: `≈0.05480367`, RAD: `0` |
 | **INV** | Toggle → functions change | sin↔sin⁻¹, etc. |
 
 ## 🧪 **Complex Test Cases**
@@ -305,7 +321,7 @@ To compile the library bundle with TypeScript definitions, run:
 ```bash
 npm run build:lib
 ```
-This generates ESM and UMD outputs in `dist/` and types in `dist/types/`.
+This generates ESM and UMD outputs in `dist/` and types in `dist/types/`. Both bundles include the Math.js functions needed for decimal arithmetic. The UMD build does not require a separate Math.js global.
 
 ### Import & Usage
 Add the package to your React project:
@@ -323,6 +339,9 @@ function App() {
   return (
     <StandardCalculator
       display={calculator.display}
+      operand={calculator.operand}
+      addToHistory={calculator.addToHistory}
+      recallVersion={calculator.recallVersion}
       setDisplay={calculator.setDisplay}
       memory={calculator.memory}
       calculate={calculator.calculate}
@@ -336,6 +355,10 @@ function App() {
   );
 }
 ```
+
+Use `calculator.calculate(expression)` for formatted results. Pass `operand` to the calculator components to continue from the underlying decimal value. A custom scientific evaluator can use ordinary Math.js syntax and should handle non-finite results as errors.
+
+For a mode selector and history panel, use `calculator.changeMode(mode)` and `calculator.recallHistoryItem(item)`. Pass `recallVersion` to both arithmetic calculators so selecting the same value again also resets pending input.
 
 ## 📄 License
 

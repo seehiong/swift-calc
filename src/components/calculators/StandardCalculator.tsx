@@ -1,14 +1,21 @@
 // src/components/calculators/StandardCalculator.tsx
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CalculatorButton } from '../CalculatorButton';
 import { Display } from '../Display';
+import { formatResult, parseDecimalOperand, percentValue } from '../../utils/numbers';
+import type { HistoryRecorder } from '../../types/calculator';
+import { recordCalculation } from '../../utils/history';
 
 interface StandardCalculatorProps {
   display: string;
+  operand?: string;
+  addToHistory?: HistoryRecorder;
+  recallVersion?: number;
   setDisplay: (value: string) => void;
   memory: number;
-  calculate: (expression: string) => string;
+  memoryText?: string;
+  calculate: (expression: string, output?: 'display' | 'operand') => string;
   clearDisplay: () => void;
   clearAll: () => void;
   memoryAdd: () => void;
@@ -19,8 +26,12 @@ interface StandardCalculatorProps {
 
 export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
   display,
+  operand: rawOperand,
+  addToHistory,
+  recallVersion,
   setDisplay,
   memory,
+  memoryText,
   calculate,
   clearDisplay,
   clearAll,
@@ -28,10 +39,25 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
   memoryRecall,
   memoryClear,
 }) => {
-  const [expression, setExpression] = useState('');
-  const [waitingForOperand, setWaitingForOperand] = useState(false);
+  const operand = rawOperand ?? display;
+  const [pending, setPending] = useState<{
+    expression: string;
+    label: string;
+    history: string;
+    percentBase?: string;
+  }>();
+  const [percentLabel, setPercentLabel] = useState<string>();
+  const [waitingForOperand, setWaitingForOperand] = useState(display !== '0');
+
+  useEffect(() => {
+    if (!recallVersion) return;
+    setPending(undefined);
+    setPercentLabel(undefined);
+    setWaitingForOperand(true);
+  }, [recallVersion]);
 
   const inputNumber = (num: string) => {
+    setPercentLabel(undefined);
     if (waitingForOperand) {
       setDisplay(num);
       setWaitingForOperand(false);
@@ -41,26 +67,38 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
   };
 
   const inputOperator = (nextOperator: string) => {
-    if (expression === '') {
-      setExpression(display + ' ' + nextOperator + ' ');
-    } else {
-      const result = calculate(expression + display);
-      setExpression(result + ' ' + nextOperator + ' ');
-    }
-
+    const left = pending ? calculate(pending.expression + operand, 'operand') : operand;
+    const value = parseDecimalOperand(left);
+    const label = pending ? (value === undefined ? left : formatResult(value)) : display;
+    const suffix = ' ' + nextOperator + ' ';
+    // Standard evaluates left to right. Preserve that order in the record
+    // even when a later operator would normally bind more tightly.
+    const current = percentLabel ?? display;
+    const history = pending ? '(' + pending.history + current + ')' : current;
+    setPending({
+      expression: left + suffix,
+      label: label + suffix,
+      history: history + suffix,
+      percentBase: (nextOperator === '+' || nextOperator === '-') && value !== undefined ? left : undefined,
+    });
+    setPercentLabel(undefined);
     setWaitingForOperand(true);
   };
 
   const performCalculation = () => {
-    if (expression !== '') {
-      const result = calculate(expression + display);
-      setDisplay(result);
-      setExpression('');
+    if (pending) {
+      const result = calculate(pending.expression + operand, rawOperand === undefined ? 'display' : 'operand');
+      recordCalculation(addToHistory, pending.history + (percentLabel ?? display), result);
+      // Standalone consumers may supply a pure calculate callback.
+      if (rawOperand === undefined) setDisplay(result);
+      setPending(undefined);
+      setPercentLabel(undefined);
       setWaitingForOperand(true);
     }
   };
 
   const inputDecimal = () => {
+    setPercentLabel(undefined);
     if (waitingForOperand) {
       setDisplay('0.');
       setWaitingForOperand(false);
@@ -71,7 +109,8 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
 
   const toggleSign = () => {
     if (display !== '0') {
-      setDisplay(display.startsWith('-') ? display.slice(1) : '-' + display);
+      if (percentLabel) setPercentLabel(percentLabel.startsWith('-') ? percentLabel.slice(1) : '-' + percentLabel);
+      setDisplay(operand.startsWith('-') ? operand.slice(1) : '-' + operand);
     }
   };
 
@@ -84,36 +123,38 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
    * 200 * 10 % is 20 and a bare 50 % is 0.5.
    */
   const percentage = () => {
-    const value = parseFloat(display);
-    if (Number.isNaN(value)) return;
-
-    const pending = expression.trim().split(' ');
-    const operator = pending[pending.length - 1];
-    const base = parseFloat(pending[0]);
-
-    if ((operator === '+' || operator === '-') && Number.isFinite(base)) {
-      setDisplay(((base * value) / 100).toString());
-      return;
-    }
-
-    setDisplay((value / 100).toString());
+    const value = parseDecimalOperand(operand);
+    if (!value) return;
+    const base = pending?.percentBase;
+    const result = percentValue(value, base === undefined ? undefined : parseDecimalOperand(base));
+    const label = (percentLabel ?? display) + '%';
+    setDisplay(result);
+    setPercentLabel(label);
+    if (!pending) recordCalculation(addToHistory, label, result);
   };
 
   const handleClear = () => {
     clearDisplay();
-    setExpression('');
+    setPending(undefined);
+    setPercentLabel(undefined);
     setWaitingForOperand(false);
   };
 
   const handleAllClear = () => {
     clearAll();
-    setExpression('');
+    setPending(undefined);
+    setPercentLabel(undefined);
     setWaitingForOperand(false);
   };
 
   return (
     <div className="max-w-md mx-auto">
-      <Display value={display} memory={memory} expression={expression} />
+      <Display
+        value={percentLabel ? formatResult(parseDecimalOperand(operand) ?? NaN) : display}
+        memory={memory}
+        memoryText={memoryText}
+        expression={pending?.label}
+      />
       
       <div className="grid grid-cols-4 gap-3">
         {/* Row 1 */}
@@ -124,7 +165,10 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
 
         {/* Row 2 */}
         <CalculatorButton value="MC" onClick={memoryClear} variant="memory">MC</CalculatorButton>
-        <CalculatorButton value="MR" onClick={memoryRecall} variant="memory">MR</CalculatorButton>
+        <CalculatorButton value="MR" onClick={() => {
+          setPercentLabel(undefined);
+          memoryRecall();
+        }} variant="memory">MR</CalculatorButton>
         <CalculatorButton value="M+" onClick={memoryAdd} variant="memory">M+</CalculatorButton>
         <CalculatorButton value="×" onClick={() => inputOperator('*')} variant="operator">×</CalculatorButton>
 

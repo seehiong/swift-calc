@@ -6,9 +6,20 @@ export interface CalculationHistory {
   id: string;
   expression: string;
   result: string;
+  /** Unrounded operand for reuse. Older records only have formatted text. */
+  value?: number;
+  /** Decimal digits beyond the precision of value, when needed. */
+  operand?: string;
+  angleMode?: 'DEG' | 'RAD';
   timestamp: Date;
   mode: CalculatorMode;
 }
+
+export type HistoryRecorder = (
+  expression: string,
+  result: string,
+  details?: Pick<CalculationHistory, 'value' | 'operand' | 'angleMode'>,
+) => void;
 
 export interface FinancialCalculation {
   type: 'loan' | 'compound' | 'investment';

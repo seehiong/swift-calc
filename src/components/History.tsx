@@ -96,7 +96,7 @@ export const History: React.FC<HistoryProps> = ({
                   </button>
                   <div className="text-right flex flex-col items-end gap-1.5">
                     <div className="bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 rounded text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider border border-slate-200/40 dark:border-slate-700/60">
-                      {item.mode}
+                      {item.mode}{item.angleMode && ` · ${item.angleMode}`}
                     </div>
                     <div className="text-[10px] text-slate-400 dark:text-slate-500 whitespace-nowrap">
                       {item.timestamp.toLocaleString([], {

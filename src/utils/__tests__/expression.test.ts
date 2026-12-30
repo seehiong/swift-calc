@@ -2,6 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { evaluate } from '../mathjs';
+import { evaluate as externalEvaluate } from 'mathjs/number';
 import { autoCloseParens, toMathJs } from '../expression';
 
 /** Transform then evaluate, the way performCalculation does. */
@@ -55,7 +56,55 @@ describe('toMathJs - factorial', () => {
   });
 });
 
+describe('M2 tangent at degree poles', () => {
+  // For a signed offset d in degrees, tan(90 + d) = -cot(d).
+  // Compute from the offset alone so adding it to 90 cannot erase it.
+  it.each([
+    ['90 + 0.000000000000001', 1e-15],
+    ['90 - 0.000000000000001', -1e-15],
+    ['-90.000000000000001', -1e-15],
+    ['-89.999999999999999', 1e-15],
+    ['270 + 1E-20', 1e-20],
+    ['-270 - 1E-20', -1e-20],
+    ['450.000000000000001', 1e-15],
+  ] as const)('preserves the signed distance for %s', (angle, offset) => {
+    const radians = offset * Math.PI / 180;
+    const expected = -Math.cos(radians) / Math.sin(radians);
+    const expression = toMathJs(`tan(${angle})`);
+    for (const evaluator of [evaluate, externalEvaluate]) {
+      const actual = evaluator(expression);
+      expect(Number.isFinite(actual)).toBe(true);
+      expect(Math.abs((actual - expected) / expected)).toBeLessThan(1e-14);
+    }
+  });
+
+  it('keeps a small negative distance from a periodic zero', () => {
+    const expected = Math.tan(-1e-15 * Math.PI / 180);
+    expect(calc('tan(180 - 1e-15)') / expected).toBeCloseTo(1, 13);
+  });
+
+  it.each(['90', '-90', '270', '-270', '450', '90 + 1E-15 - 1E-15'])(
+    'rejects exactly %s degrees', angle => {
+      expect(externalEvaluate(toMathJs(`tan(${angle})`))).toBeNaN();
+    },
+  );
+});
+
 describe('toMathJs - DEG mode forward trig', () => {
+  it.each(['90', '-90', '270', '450', '45 + 45', 'sin⁻¹(1)'])(
+    'BUG-15 rejects tangent at the exact degree pole %s',
+    angle => {
+      expect(calc(`tan(${angle})`)).toBeNaN();
+    },
+  );
+
+  it.each(['89.99999999999999', '90.00000000000001'])(
+    'R1 preserves nonzero cosine adjacent to 90 degrees at %s',
+    angle => {
+      expect(Math.sign(calc(`cos(${angle})`))).toBe(Number(angle) < 90 ? 1 : -1);
+    },
+  );
+
   it('converts degree arguments to radians', () => {
     expect(calc('sin(30)')).toBeCloseTo(0.5, 10);
     expect(calc('cos(60)')).toBeCloseTo(0.5, 10);
@@ -110,6 +159,22 @@ describe('toMathJs - DEG mode inverse trig', () => {
 });
 
 describe('toMathJs - RAD mode', () => {
+  it.each(['π / 2', '-π / 2', '3 * π / 2'])('BUG-15 rejects the exact radian pole %s', angle => {
+    expect(calc(`tan(${angle})`, 'RAD')).toBeNaN();
+  });
+
+  it.each([Math.PI / 2 - Number.EPSILON, Math.PI / 2 + Number.EPSILON])(
+    'BUG-15 keeps the valid tangent adjacent to a radian pole at %s',
+    angle => {
+      expect(calc(`tan(${angle})`, 'RAD')).toBe(Math.tan(angle));
+    },
+  );
+
+  it('BUG-15 preserves very small positive and negative angles', () => {
+    expect(calc('tan(1e-20)', 'RAD')).toBe(Math.tan(1e-20));
+    expect(calc('tan(-1e-20)')).toBe(Math.tan(deg(-1e-20)));
+  });
+
   it('leaves trig arguments unconverted', () => {
     expect(calc('sin(30)', 'RAD')).toBeCloseTo(Math.sin(30), 10);
     expect(toMathJs('sin(30)', 'RAD')).toBe('sin(30)');
@@ -125,6 +190,13 @@ describe('toMathJs - RAD mode', () => {
 });
 
 describe('toMathJs - scientific notation', () => {
+  it.each(['2E', '2E-', '2E3.5', 'sin(2E)', '2E3E4'])(
+    'BUG-17 rejects the entire malformed exponent in %s',
+    expression => {
+      expect(calc(expression)).toBeNaN();
+    },
+  );
+
   it('expands an uppercase E into an explicit power of ten', () => {
     // The later 10^( -> pow(10, rule (the INV+log button) also applies here;
     // the two compose, so the emitted form uses pow.

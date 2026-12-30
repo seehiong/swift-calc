@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { DollarSign, TrendingUp, PiggyBank } from 'lucide-react';
+import { calculateLoan, calculateCompound, calculateInvestment, formatMoney } from '../../utils/financial';
 
 interface FinancialCalculatorProps {
   calculate: (expression: string) => string;
@@ -14,95 +15,36 @@ export const FinancialCalculator: React.FC<FinancialCalculatorProps> = () => {
   const [loanPrincipal, setLoanPrincipal] = useState('');
   const [loanRate, setLoanRate] = useState('');
   const [loanTerm, setLoanTerm] = useState('');
-  const [loanPayment, setLoanPayment] = useState('');
+  const [loan, setLoan] = useState<ReturnType<typeof calculateLoan>>();
 
   // Compound Interest State
   const [compoundPrincipal, setCompoundPrincipal] = useState('');
   const [compoundRate, setCompoundRate] = useState('');
   const [compoundTime, setCompoundTime] = useState('');
   const [compoundFrequency, setCompoundFrequency] = useState('12');
-  const [compoundResult, setCompoundResult] = useState('');
+  const [compound, setCompound] = useState<ReturnType<typeof calculateCompound>>();
 
   // Investment State
   const [investmentInitial, setInvestmentInitial] = useState('');
   const [investmentMonthly, setInvestmentMonthly] = useState('');
   const [investmentRate, setInvestmentRate] = useState('');
   const [investmentYears, setInvestmentYears] = useState('');
-  const [investmentResult, setInvestmentResult] = useState('');
+  const [investment, setInvestment] = useState<ReturnType<typeof calculateInvestment>>();
 
-  /**
-   * Editing an input invalidates the figure on screen. Without clearing it the
-   * result stays visible against inputs it was not computed from, and the
-   * derived totals mix the new principal with the old payment.
-   */
+  // Editing invalidates both the main amount and its entire breakdown.
   const updateLoanField = (setter: (value: string) => void) => (value: string) => {
     setter(value);
-    setLoanPayment('');
+    setLoan(undefined);
   };
 
   const updateCompoundField = (setter: (value: string) => void) => (value: string) => {
     setter(value);
-    setCompoundResult('');
+    setCompound(undefined);
   };
 
   const updateInvestmentField = (setter: (value: string) => void) => (value: string) => {
     setter(value);
-    setInvestmentResult('');
-  };
-
-  const calculateLoanPayment = () => {
-    const P = parseFloat(loanPrincipal);
-    const r = parseFloat(loanRate) / 100 / 12;
-    const n = parseFloat(loanTerm) * 12;
-
-    // Guard on validity rather than truthiness: a 0% rate is a real loan, but
-    // a falsy check would reject it and silently leave the previous result.
-    if (!(P > 0) || !(n > 0) || !Number.isFinite(r) || r < 0) {
-      setLoanPayment('');
-      return;
-    }
-
-    // At 0% the amortization formula is 0/0; the payment is simply P split
-    // evenly across the term.
-    const payment = r === 0 ? P / n : (P * (r * Math.pow(1 + r, n))) / (Math.pow(1 + r, n) - 1);
-    setLoanPayment(payment.toFixed(2));
-  };
-
-  const calculateCompoundInterest = () => {
-    const P = parseFloat(compoundPrincipal);
-    const r = parseFloat(compoundRate) / 100;
-    const n = parseFloat(compoundFrequency);
-    const t = parseFloat(compoundTime);
-
-    if (!(P > 0) || !(n > 0) || !(t > 0) || !Number.isFinite(r) || r < 0) {
-      setCompoundResult('');
-      return;
-    }
-
-    // A 0% rate needs no special case here: (1 + 0)^nt is 1, so A = P.
-    const amount = P * Math.pow(1 + r / n, n * t);
-    setCompoundResult(amount.toFixed(2));
-  };
-
-  const calculateInvestment = () => {
-    const P = parseFloat(investmentInitial) || 0;
-    const PMT = parseFloat(investmentMonthly) || 0;
-    const r = parseFloat(investmentRate) / 100 / 12;
-    const n = parseFloat(investmentYears) * 12;
-
-    if ((!(P > 0) && !(PMT > 0)) || !(n > 0) || !Number.isFinite(r) || r < 0) {
-      setInvestmentResult('');
-      return;
-    }
-
-    // Future value of the initial lump sum.
-    const FV1 = P * Math.pow(1 + r, n);
-
-    // Future value of the monthly contributions (ordinary annuity). At 0% the
-    // annuity factor is 0/0, and the contributions simply accumulate.
-    const FV2 = r === 0 ? PMT * n : PMT * ((Math.pow(1 + r, n) - 1) / r);
-
-    setInvestmentResult((FV1 + FV2).toFixed(2));
+    setInvestment(undefined);
   };
 
   const tabs = [
@@ -186,7 +128,7 @@ export const FinancialCalculator: React.FC<FinancialCalculatorProps> = () => {
                 />
               </div>
               <button
-                onClick={calculateLoanPayment}
+                onClick={() => setLoan(calculateLoan(loanPrincipal, loanRate, loanTerm))}
                 className="w-full px-4 py-3.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white rounded-xl font-bold text-sm transition-all duration-200 shadow-md hover:shadow-emerald-500/10 active:scale-98"
               >
                 Calculate Payment
@@ -195,12 +137,12 @@ export const FinancialCalculator: React.FC<FinancialCalculatorProps> = () => {
             <div className="bg-slate-50/50 dark:bg-slate-950/40 p-5 rounded-2xl border border-slate-200/40 dark:border-slate-850/50 flex flex-col justify-center min-h-[180px]">
               <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1 uppercase tracking-wider">Monthly Payment</h4>
               <div data-testid="loan-payment-result" className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.15)]">
-                ${loanPayment ? parseFloat(loanPayment).toLocaleString('en-US', {minimumFractionDigits: 2}) : '0.00'}
+                {typeof loan === 'object' ? formatMoney(loan.payment) : loan ?? '$0.00'}
               </div>
-              {loanPayment && (
+              {typeof loan === 'object' && (
                 <div className="mt-4 text-xs space-y-1.5 border-t border-slate-200/50 dark:border-slate-800/50 pt-3 text-slate-600 dark:text-slate-400">
-                  <p className="flex justify-between"><span>Total Interest:</span> <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">${((parseFloat(loanPayment) * parseFloat(loanTerm) * 12) - parseFloat(loanPrincipal)).toLocaleString('en-US', {maximumFractionDigits: 2})}</span></p>
-                  <p className="flex justify-between"><span>Total Paid:</span> <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">${(parseFloat(loanPayment) * parseFloat(loanTerm) * 12).toLocaleString('en-US', {maximumFractionDigits: 2})}</span></p>
+                  <p className="flex justify-between"><span>Total Interest:</span> <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">{formatMoney(loan.interest, true)}</span></p>
+                  <p className="flex justify-between"><span>Total Paid:</span> <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">{formatMoney(loan.paid, true)}</span></p>
                 </div>
               )}
             </div>
@@ -275,7 +217,7 @@ export const FinancialCalculator: React.FC<FinancialCalculatorProps> = () => {
                 </select>
               </div>
               <button
-                onClick={calculateCompoundInterest}
+                onClick={() => setCompound(calculateCompound(compoundPrincipal, compoundRate, compoundTime, compoundFrequency))}
                 className="w-full px-4 py-3.5 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white rounded-xl font-bold text-sm transition-all duration-200 shadow-md hover:shadow-blue-500/10 active:scale-98"
               >
                 Calculate
@@ -284,11 +226,11 @@ export const FinancialCalculator: React.FC<FinancialCalculatorProps> = () => {
             <div className="bg-slate-50/50 dark:bg-slate-950/40 p-5 rounded-2xl border border-slate-200/40 dark:border-slate-850/50 flex flex-col justify-center min-h-[180px]">
               <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1 uppercase tracking-wider">Final Amount</h4>
               <div data-testid="compound-interest-result" className="text-3xl font-extrabold text-blue-600 dark:text-blue-400 drop-shadow-[0_0_8px_rgba(59,130,246,0.15)]">
-                ${compoundResult ? parseFloat(compoundResult).toLocaleString('en-US', {minimumFractionDigits: 2}) : '0.00'}
+                {typeof compound === 'object' ? formatMoney(compound.balance) : compound ?? '$0.00'}
               </div>
-              {compoundResult && compoundPrincipal && (
+              {typeof compound === 'object' && (
                 <div className="mt-4 text-xs space-y-1.5 border-t border-slate-200/50 dark:border-slate-800/50 pt-3 text-slate-600 dark:text-slate-400">
-                  <p className="flex justify-between"><span>Interest Earned:</span> <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">${(parseFloat(compoundResult) - parseFloat(compoundPrincipal)).toLocaleString('en-US', {maximumFractionDigits: 2})}</span></p>
+                  <p className="flex justify-between"><span>Interest Earned:</span> <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">{formatMoney(compound.interest, true)}</span></p>
                 </div>
               )}
             </div>
@@ -359,7 +301,7 @@ export const FinancialCalculator: React.FC<FinancialCalculatorProps> = () => {
                 />
               </div>
               <button
-                onClick={calculateInvestment}
+                onClick={() => setInvestment(calculateInvestment(investmentInitial, investmentMonthly, investmentRate, investmentYears))}
                 className="w-full px-4 py-3.5 bg-gradient-to-r from-purple-500 to-fuchsia-600 hover:from-purple-600 hover:to-fuchsia-700 text-white rounded-xl font-bold text-sm transition-all duration-200 shadow-md hover:shadow-purple-500/10 active:scale-98"
               >
                 Calculate Investment
@@ -368,12 +310,12 @@ export const FinancialCalculator: React.FC<FinancialCalculatorProps> = () => {
             <div className="bg-slate-50/50 dark:bg-slate-950/40 p-5 rounded-2xl border border-slate-200/40 dark:border-slate-850/50 flex flex-col justify-center min-h-[180px]">
               <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1 uppercase tracking-wider">Future Value</h4>
               <div data-testid="investment-result" className="text-3xl font-extrabold text-purple-600 dark:text-purple-400 drop-shadow-[0_0_8px_rgba(147,51,234,0.15)]">
-                ${investmentResult ? parseFloat(investmentResult).toLocaleString('en-US', {minimumFractionDigits: 2}) : '0.00'}
+                {typeof investment === 'object' ? formatMoney(investment.balance) : investment ?? '$0.00'}
               </div>
-              {investmentResult && (
+              {typeof investment === 'object' && (
                 <div className="mt-4 text-xs space-y-1.5 border-t border-slate-200/50 dark:border-slate-800/50 pt-3 text-slate-600 dark:text-slate-400">
-                  <p className="flex justify-between"><span>Total Contributions:</span> <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">${((parseFloat(investmentInitial) || 0) + (parseFloat(investmentMonthly) || 0) * parseFloat(investmentYears) * 12).toLocaleString('en-US', {maximumFractionDigits: 2})}</span></p>
-                  <p className="flex justify-between"><span>Investment Gains:</span> <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">${(parseFloat(investmentResult) - ((parseFloat(investmentInitial) || 0) + (parseFloat(investmentMonthly) || 0) * parseFloat(investmentYears) * 12)).toLocaleString('en-US', {maximumFractionDigits: 2})}</span></p>
+                  <p className="flex justify-between"><span>Total Contributions:</span> <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">{formatMoney(investment.contributions, true)}</span></p>
+                  <p className="flex justify-between"><span>Investment Gains:</span> <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">{formatMoney(investment.gains, true)}</span></p>
                 </div>
               )}
             </div>

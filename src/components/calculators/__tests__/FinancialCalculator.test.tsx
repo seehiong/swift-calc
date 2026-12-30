@@ -27,7 +27,9 @@ describe('FinancialCalculator', () => {
     
     // Expected loan payment should be $1,122.61
     expect(screen.getByTestId('loan-payment-result')).toHaveTextContent('$1,122.61');
-    expect(screen.getByText(/\$404,139/)).toBeInTheDocument();
+    // The total uses all digits of the payment (1122.6117195…), before display rounding.
+    expect(screen.getByText('$404,140.22')).toBeInTheDocument();
+    expect(screen.getByText('$154,140.22')).toBeInTheDocument();
   });
 
   it('calculates compound interest correctly', () => {
