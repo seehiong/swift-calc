@@ -19,6 +19,58 @@ const rows = () => screen.queryAllByTitle('Click to load result to display');
 const expressions = () => rows().map(row => row.firstElementChild?.textContent);
 const recall = (index = 0) => fireEvent.click(rows()[index]);
 
+describe('M1 exact decimal transfers', () => {
+  it.each([
+    ['Scientific 0.1 + 0 =', '0.1'],
+    ['Scientific Standard 0.1 + 0 =', '0.1'],
+    ['Scientific 9007199254740993 Standard − 9007199254740992 =', '1'],
+    ['9007199254740993 Scientific − 9007199254740992 =', '1'],
+    ['1.00000000000000001 Scientific Standard − 1 =', '1e-17'],
+    ['Scientific 5 EXP ± 324 Standard × 1 =', '5e-324'],
+    ['9007199254740993 M+ C MR − 9007199254740992 =', '1'],
+    ['9007199254740993 M+ C 9007199254740992 ± M+ C MR', '1'],
+    ['9007199254740993 M+ C MR Scientific − 9007199254740992 =', '1'],
+  ])('keeps entered digits for %s', (keys, expected) => {
+    render(<App />);
+    press(keys);
+    expect(display()).toBe(expected);
+  });
+
+  it('shows the same large integer on transfer, storage and history recall', () => {
+    render(<App />);
+    press('Scientific 9007199254740993 Standard');
+    expect(display()).toBe('9,007,199,254,740,993');
+    press('M+');
+    expect(screen.getByText(/^M:/).textContent?.replace(/,/g, '')).toContain('9007199254740993');
+    press('C MR + 0 =');
+    expect(rows()[0]).toHaveTextContent('= 9,007,199,254,740,993');
+    press('C');
+    recall();
+    press('− 9007199254740992 =');
+    expect(display()).toBe('1');
+  });
+});
+
+describe('M3 exponentiation', () => {
+  it.each([
+    ['2 π x²', '39.4784176', '(2π)²'],
+    ['2 π xʸ 2 =', '39.4784176', '(2π) ^ 2'],
+    ['2 e xʸ 2 =', '29.5562244', '(2e) ^ 2'],
+    ['3 ± xʸ 2 =', '9', '(-3) ^ 2'],
+    ['3 ± xʸ 3 =', '-27', '(-3) ^ 3'],
+    ['10 − 3 xʸ 2 =', '1', '10 - 3 ^ 2'],
+    ['2 + 3 × 2 ± xʸ 2 =', '14', '2 + 3 * (-2) ^ 2'],
+    ['( 2 − 5 ) xʸ 2 =', '9', '(2 - 5) ^ 2'],
+    ['2 xʸ 3 xʸ 2 =', '512', '2 ^ 3 ^ 2'],
+    ['2 xʸ 3 ± =', '0.125', '2 ^ -3'],
+  ])('evaluates and records %s', (keys, expected, expression) => {
+    render(<App />);
+    press('Scientific ' + keys);
+    expect(display()).toBe(expected);
+    expect(expressions()).toEqual([expression]);
+  });
+});
+
 describe('BUG-19 Standard history', () => {
   it('records a successful calculation once and keeps the mode and result', () => {
     render(<App />);

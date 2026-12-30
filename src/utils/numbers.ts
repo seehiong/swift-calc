@@ -36,7 +36,23 @@ export function parseOperand(text: string): number | undefined {
   return Number.isFinite(number) ? number : undefined;
 }
 
-export function formatResult(value: number): string {
+/** Validate editable input before constructing the decimal from its original digits. */
+export function parseDecimalOperand(text: string): BigNumber | undefined {
+  if (!singleNumber.test(text)) return;
+  const value = bignumber(text.replace(/,/g, ''));
+  return Number.isFinite(value.toNumber()) ? value : undefined;
+}
+
+export function formatResult(value: number | BigNumber): string {
+  if (typeof value !== 'number') {
+    // Converting an integer above 2^53 to Number can change its displayed digits.
+    if (value.abs().gte(1e-7)) {
+      const [whole, fraction] = value.toDecimalPlaces(8).toFixed().split('.');
+      const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      return fraction ? grouped + '.' + fraction : grouped;
+    }
+    value = value.toNumber();
+  }
   if (!Number.isFinite(value)) return 'Error';
   // Use the round-trippable representation for small values that have too
   // few significant digits at the usual eight decimal places.

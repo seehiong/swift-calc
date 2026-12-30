@@ -19,6 +19,7 @@ interface ScientificCalculatorProps {
   operand?: string;
   setDisplay: (value: string) => void;
   memory: number;
+  memoryText?: string;
   calculate: (expression: string, output?: 'display' | 'operand') => string;
   clearDisplay: () => void;
   clearAll: () => void;
@@ -32,6 +33,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
   operand: rawOperand,
   setDisplay,
   memory,
+  memoryText,
   calculate,
   clearDisplay,
   clearAll,
@@ -62,10 +64,17 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
     setIsInverse(false);
   }, [recallVersion]);
 
-  const pendingOperator = (op: string) => ({
-    expression: expression + operand + ' ' + op + ' ',
-    label: label + operandLabel + ' ' + op + ' ',
-  });
+  const pendingOperator = (op: string) => {
+    // The sign and an implicit coefficient both belong to the power base.
+    // Group just this operand so earlier operators keep their precedence.
+    const power = op === '^';
+    const groupLabel = power && entry !== 'group'
+      && (operandLabel.startsWith('-') || parseOperand(operandLabel) === undefined);
+    return {
+      expression: expression + (power ? `(${operand})` : operand) + ' ' + op + ' ',
+      label: label + (groupLabel ? `(${operandLabel})` : operandLabel) + ' ' + op + ' ',
+    };
+  };
 
   const inputNumber = (num: string) => {
     if (entry === 'group') inputOperator('*');
@@ -292,7 +301,7 @@ export const ScientificCalculator: React.FC<ScientificCalculatorProps> = ({
   const fullDisplayExpression = displayExpression + (entry === 'editing' || entry === 'group' ? visible : '');
   return (
     <div className="max-w-2xl mx-auto">
-      <Display value={visible} memory={memory} expression={fullDisplayExpression} />
+      <Display value={visible} memory={memory} memoryText={memoryText} expression={fullDisplayExpression} />
 
       {/* Mode indicators */}
       <div className="flex gap-2 mb-4 text-xs font-semibold">

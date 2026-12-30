@@ -8,8 +8,9 @@
  * can be unit-tested directly rather than only through the UI.
  */
 
+import type { BigNumber } from 'mathjs';
 import { evaluate } from './mathjs';
-import { evaluateDecimal } from './numbers';
+import { bignumber, evaluateDecimal } from './numbers';
 
 export type AngleMode = 'DEG' | 'RAD';
 
@@ -85,30 +86,38 @@ function exactDegrees(angle: number, mode: AngleMode): number | undefined {
   }
 }
 
+// Keep the signed distance to the nearest zero or pole in decimal form.
+// Only the small angle in the emitted Math.js expression needs a Number.
+function tangentDegrees(angle: BigNumber): string {
+  let reduced = angle.mod(180);
+  if (reduced.gt(90)) reduced = reduced.minus(180);
+  if (reduced.lt(-90)) reduced = reduced.plus(180);
+
+  const magnitude = reduced.abs();
+  if (magnitude.eq(90)) return 'NaN';
+  if (reduced.isZero()) return '0';
+  if (magnitude.eq(45)) return reduced.isNegative() ? '(-1)' : '1';
+  if (magnitude.gt(45)) {
+    const offset = bignumber(reduced.isNegative() ? -90 : 90).minus(reduced);
+    return `(1 / tan((${offset}) * pi / 180))`;
+  }
+  return `tan((${reduced}) * pi / 180)`;
+}
+
 function forwardTrig(fn: string, arg: string, mode: AngleMode): string {
   const ordinary = mode === 'RAD' ? `${fn}(${arg})` : `${fn}((${arg}) * pi / 180)`;
   let degrees: number | undefined;
   try {
-    degrees = exactDegrees(evaluateDecimal(arg)?.toNumber() ?? evaluate(arg), mode);
+    const decimal = evaluateDecimal(arg);
+    if (fn === 'tan' && mode === 'DEG' && decimal) return tangentDegrees(decimal);
+    degrees = exactDegrees(decimal?.toNumber() ?? evaluate(arg), mode);
   } catch {
     // Let the caller's evaluator handle incomplete or symbolic arguments.
     return ordinary;
   }
   if (degrees === undefined) return ordinary;
 
-  if (fn === 'tan') {
-    const reduced = degrees % 180;
-    if (Math.abs(reduced) === 90) return 'NaN';
-    if (reduced === 0) return '0';
-    if (reduced === 45 || reduced === -135) return '1';
-    if (reduced === -45 || reduced === 135) return '(-1)';
-    // Near a degree pole convert the small offset, preserving its sign.
-    if (Math.abs(reduced) > 45 && Math.abs(reduced) < 135) {
-      const offset = Math.sign(reduced) * 90 - reduced;
-      return `(1 / tan((${offset}) * pi / 180))`;
-    }
-    return `tan((${reduced}) * pi / 180)`;
-  }
+  if (fn === 'tan') return tangentDegrees(bignumber(degrees));
 
   // The rational values of sine and cosine at multiples of 30 degrees.
   // Leave irrational values to the normal evaluator.

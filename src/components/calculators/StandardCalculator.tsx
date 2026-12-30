@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { CalculatorButton } from '../CalculatorButton';
 import { Display } from '../Display';
-import { bignumber, formatResult, parseOperand, percentValue, stripGroupSeparators } from '../../utils/numbers';
+import { formatResult, parseDecimalOperand, percentValue } from '../../utils/numbers';
 import type { HistoryRecorder } from '../../types/calculator';
 import { recordCalculation } from '../../utils/history';
 
@@ -14,6 +14,7 @@ interface StandardCalculatorProps {
   recallVersion?: number;
   setDisplay: (value: string) => void;
   memory: number;
+  memoryText?: string;
   calculate: (expression: string, output?: 'display' | 'operand') => string;
   clearDisplay: () => void;
   clearAll: () => void;
@@ -30,6 +31,7 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
   recallVersion,
   setDisplay,
   memory,
+  memoryText,
   calculate,
   clearDisplay,
   clearAll,
@@ -66,7 +68,7 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
 
   const inputOperator = (nextOperator: string) => {
     const left = pending ? calculate(pending.expression + operand, 'operand') : operand;
-    const value = parseOperand(left);
+    const value = parseDecimalOperand(left);
     const label = pending ? (value === undefined ? left : formatResult(value)) : display;
     const suffix = ' ' + nextOperator + ' ';
     // Standard evaluates left to right. Preserve that order in the record
@@ -121,12 +123,10 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
    * 200 * 10 % is 20 and a bare 50 % is 0.5.
    */
   const percentage = () => {
-    if (parseOperand(operand) === undefined) return;
+    const value = parseDecimalOperand(operand);
+    if (!value) return;
     const base = pending?.percentBase;
-    const result = percentValue(
-      bignumber(stripGroupSeparators(operand)),
-      base === undefined ? undefined : bignumber(stripGroupSeparators(base)),
-    );
+    const result = percentValue(value, base === undefined ? undefined : parseDecimalOperand(base));
     const label = (percentLabel ?? display) + '%';
     setDisplay(result);
     setPercentLabel(label);
@@ -149,7 +149,12 @@ export const StandardCalculator: React.FC<StandardCalculatorProps> = ({
 
   return (
     <div className="max-w-md mx-auto">
-      <Display value={percentLabel ? formatResult(Number(operand)) : display} memory={memory} expression={pending?.label} />
+      <Display
+        value={percentLabel ? formatResult(parseDecimalOperand(operand) ?? NaN) : display}
+        memory={memory}
+        memoryText={memoryText}
+        expression={pending?.label}
+      />
       
       <div className="grid grid-cols-4 gap-3">
         {/* Row 1 */}

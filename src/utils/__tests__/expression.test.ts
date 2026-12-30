@@ -2,6 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { evaluate } from '../mathjs';
+import { evaluate as externalEvaluate } from 'mathjs/number';
 import { autoCloseParens, toMathJs } from '../expression';
 
 /** Transform then evaluate, the way performCalculation does. */
@@ -53,6 +54,40 @@ describe('toMathJs - factorial', () => {
     expect(toMathJs('3.5!')).toBe('factorial(3.5)');
     expect(calc('3.5!')).toBeCloseTo(11.6317283966, 8);
   });
+});
+
+describe('M2 tangent at degree poles', () => {
+  // For a signed offset d in degrees, tan(90 + d) = -cot(d).
+  // Compute from the offset alone so adding it to 90 cannot erase it.
+  it.each([
+    ['90 + 0.000000000000001', 1e-15],
+    ['90 - 0.000000000000001', -1e-15],
+    ['-90.000000000000001', -1e-15],
+    ['-89.999999999999999', 1e-15],
+    ['270 + 1E-20', 1e-20],
+    ['-270 - 1E-20', -1e-20],
+    ['450.000000000000001', 1e-15],
+  ] as const)('preserves the signed distance for %s', (angle, offset) => {
+    const radians = offset * Math.PI / 180;
+    const expected = -Math.cos(radians) / Math.sin(radians);
+    const expression = toMathJs(`tan(${angle})`);
+    for (const evaluator of [evaluate, externalEvaluate]) {
+      const actual = evaluator(expression);
+      expect(Number.isFinite(actual)).toBe(true);
+      expect(Math.abs((actual - expected) / expected)).toBeLessThan(1e-14);
+    }
+  });
+
+  it('keeps a small negative distance from a periodic zero', () => {
+    const expected = Math.tan(-1e-15 * Math.PI / 180);
+    expect(calc('tan(180 - 1e-15)') / expected).toBeCloseTo(1, 13);
+  });
+
+  it.each(['90', '-90', '270', '-270', '450', '90 + 1E-15 - 1E-15'])(
+    'rejects exactly %s degrees', angle => {
+      expect(externalEvaluate(toMathJs(`tan(${angle})`))).toBeNaN();
+    },
+  );
 });
 
 describe('toMathJs - DEG mode forward trig', () => {

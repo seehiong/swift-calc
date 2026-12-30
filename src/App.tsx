@@ -24,6 +24,7 @@ function App() {
     display,
     setDisplay,
     memory,
+    memoryText,
     history,
     mode,
     changeMode,
@@ -100,6 +101,7 @@ function App() {
                   operand={calculator.operand}
                   setDisplay={setDisplay}
                   memory={memory}
+                  memoryText={memoryText}
                   calculate={calculate}
                   clearDisplay={clearDisplay}
                   clearAll={clearAll}
@@ -117,6 +119,7 @@ function App() {
                   operand={calculator.operand}
                   setDisplay={setDisplay}
                   memory={memory}
+                  memoryText={memoryText}
                   calculate={calculate}
                   clearDisplay={clearDisplay}
                   clearAll={clearAll}

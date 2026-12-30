@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef, type SetStateAction } from 'react';
 import type { BigNumber } from 'mathjs';
 import { evaluate } from '../utils/mathjs';
-import { bignumber, evaluateDecimal, formatResult, parseOperand, stripGroupSeparators } from '../utils/numbers';
+import { bignumber, evaluateDecimal, formatResult, parseDecimalOperand, stripGroupSeparators } from '../utils/numbers';
 import { CalculationHistory, CalculatorMode, HistoryRecorder } from '../types/calculator';
 
 // Editable text (including unfinished decimals) and evaluated numbers have
@@ -16,7 +16,7 @@ interface Calculate {
   (expression: string, output?: 'display' | 'operand'): string;
 }
 
-const displayText = (entry: Entry) => typeof entry === 'string' ? entry : formatResult(Number(entry));
+const displayText = (entry: Entry) => typeof entry === 'string' ? entry : formatResult(entry);
 
 function useEntry() {
   const [entry, setEntry] = useState<Entry>('0');
@@ -24,7 +24,8 @@ function useEntry() {
     setEntry(previous => {
       const text = typeof next === 'function' ? next(displayText(previous)) : next;
       // A sign toggle on a computed decimal keeps its display formatting.
-      if (typeof previous === 'object' && text === previous.negated().toString()) {
+      // Typing "0" must not negate a zero transferred from another mode.
+      if (typeof previous === 'object' && !previous.isZero() && text === previous.negated().toString()) {
         return previous.negated();
       }
       return text;
@@ -73,10 +74,10 @@ export const useCalculator = () => {
   }, [mode]);
 
   const recallHistoryItem = useCallback((item: CalculationHistory) => {
-    const value = item.value ?? parseOperand(item.result);
+    const decimal = parseDecimalOperand(item.operand ?? item.result);
+    const value = item.value ?? decimal?.toNumber();
     if (value === undefined || !Number.isFinite(value)) return;
-    setEntry(item.operand && parseOperand(item.operand) === value
-      ? bignumber(stripGroupSeparators(item.operand)) : value);
+    setEntry(decimal?.toNumber() === value ? decimal : value);
     // Two clicks on the same number must both reset local input state.
     setRecallVersion(previous => previous + 1);
   }, [setEntry]);
@@ -85,7 +86,7 @@ export const useCalculator = () => {
     if (next === mode) return;
     // Only numeric operands are portable. Never reinterpret another
     // calculator's pending functions, angle units or incomplete expressions.
-    setEntry(previous => typeof previous === 'string' ? parseOperand(previous) ?? '0' : previous);
+    setEntry(previous => typeof previous === 'string' ? parseDecimalOperand(previous) ?? '0' : previous);
     setMode(next);
   }, [mode, setEntry]);
 
@@ -110,7 +111,7 @@ export const useCalculator = () => {
   }, [setEntry]);
 
   const updateMemory = useCallback((direction: 1 | -1) => {
-    const value = typeof entry === 'string' ? parseOperand(entry) : entry;
+    const value = typeof entry === 'string' ? parseDecimalOperand(entry) : entry;
     if (value === undefined) return;
     setMemory(previous => {
       const next = direction === 1 ? previous.plus(value) : previous.minus(value);
@@ -147,7 +148,10 @@ export const useCalculator = () => {
     display: displayText(entry),
     operand: String(entry),
     setDisplay,
+    // Keep the numeric API for existing consumers and preserve the display
+    // digits separately when the balance cannot round-trip through Number.
     memory: memory.toNumber(),
+    memoryText: memory.eq(memory.toNumber()) ? undefined : formatResult(memory),
     history,
     mode,
     setMode,

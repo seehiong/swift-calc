@@ -36,6 +36,39 @@ describe('useCalculator - calculation history', () => {
 });
 
 describe('useCalculator - memory and small values', () => {
+  it.each([
+    ['9,007,199,254,740,993', '9007199254740992', '1'],
+    ['-9007199254740992', '-9007199254740993', '1'],
+    ['1.00000000000000000001', '1', '1e-20'],
+    ['1', '0.99999999999999999999', '1e-20'],
+    ['5e-324', '0', '5e-324'],
+  ])('M1 accumulates %s minus %s and recalls the difference', (first, second, difference) => {
+    const { result } = renderHook(() => useCalculator());
+    act(() => result.current.setDisplay(first));
+    act(() => result.current.memoryAdd());
+    act(() => result.current.setDisplay(second));
+    act(() => result.current.memorySubtract());
+    act(() => result.current.memoryRecall());
+    expect(result.current.operand).toBe(difference);
+    expect(typeof result.current.memory).toBe('number');
+    act(() => result.current.memoryClear());
+    act(() => result.current.memoryRecall());
+    expect(result.current.operand).toBe('0');
+  });
+
+  it('M1 keeps the original ungrouped digits through recall and a second deposit', () => {
+    const { result } = renderHook(() => useCalculator());
+    act(() => result.current.setDisplay('9,007,199,254,740,993.25'));
+    act(() => result.current.memoryAdd());
+    act(() => result.current.clearDisplay());
+    act(() => result.current.memoryRecall());
+    expect(result.current.operand).toBe('9007199254740993.25');
+    expect(result.current.display).toBe('9,007,199,254,740,993.25');
+    act(() => result.current.memoryAdd());
+    act(() => result.current.memoryRecall());
+    expect(result.current.operand).toBe('18014398509481986.5');
+  });
+
   it('BUG-01 subtracts an entire negative grouped decimal', () => {
     const { result } = renderHook(() => useCalculator());
     act(() => { result.current.setDisplay('-1,234,567.25'); });

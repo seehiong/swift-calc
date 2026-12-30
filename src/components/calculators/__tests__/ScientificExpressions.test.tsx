@@ -48,6 +48,12 @@ function run(sequence: string) {
 }
 
 describe('Scientific expression entry', () => {
+  it('M2 evaluates the entered decimal sum just above 90 degrees', () => {
+    const value = Number(run('( 90 + 0.000000000000001 ) tan =')?.replace(/,/g, ''));
+    expect(Number.isFinite(value)).toBe(true);
+    expect(value / (-180 / (Math.PI * 1e-15))).toBeCloseTo(1, 13);
+  });
+
   it.each([
     ['1 ÷ 0 = DEL 2 + 2 =', '4'],
     ['90 tan = DEL . 5 =', '0.5'],
